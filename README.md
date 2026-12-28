@@ -1,9 +1,38 @@
-# Garmin Training Data Hub v0.1.3 – POC-01–12
+# Garmin Training Data Hub v0.2.0a1 – SQLite foundation
 
 Lokalny projekt integracji danych treningowych Garmin Connect.
-Stack docelowy: Python 3.12+, SQLite, WSL2. Obecna wersja obejmuje klient REST, diagnostykę oraz synchronizację aktywności
-i oryginalnych FIT do prywatnego katalogu (bez SQLite). Pierwsze wywołania API zostały zweryfikowane; zmiany POC-05–08 przetestowano
-lokalnie z symulowanym transportem.
+Stack: Python 3.12+, SQLite, WSL2. Wersja alpha dodaje SQLite jako
+odtwarzalną projekcję lokalnego magazynu JSON/ZIP/FIT. Nie parsuje jeszcze FIT.
+
+## Migracja z v0.1.3 (offline)
+
+```bash
+git pull --ff-only
+./garmin-hub --version
+./garmin-hub db import
+./garmin-hub db status
+```
+
+Nie potrzeba nowego klucza ani ponownego pobrania FIT. Import skanuje wszystkie
+lokalne katalogi aktywności, również starsze niż ostatnie okno synchronizacji.
+Baza `~/.local/share/garmin-training-data-hub/training.sqlite3` (600) zawiera
+prywatne dane. Nie umieszczaj jej w Git ani nie przesyłaj w całości.
+Opcjonalny katalog: `./garmin-hub db --data-dir /prywatna/sciezka import`.
+Polecenia `sync` i `reclassify` aktualizują projekcję automatycznie.
+`activities` nadal wyświetla ostatni indeks synchronizacji; `db status`
+pokazuje całą zachowaną historię, także starsze dni.
+
+Raport importu: `scanned`, `imported`, `invalid`, `total`, `status`.
+Importowane rekordy są aktualizowane po ID, bez duplikatów. Błędne rekordy
+nie usuwają poprzednich poprawnych wierszy. Status `partial` oznacza
+niepełny import, a nie brak treningu; status synchronizacji API i SQLite są
+niezależne. Baza nie usuwa automatycznie aktywności skasowanych na Garminie.
+Pliki surowe pozostają źródłem do ponownego importu. FIT jest weryfikowany
+sumą kontrolną magazynu, nie dekodowany. Wskaźniki REST zapisywane są
+z założeniem jednostek: metry i sekundy (do sprawdzenia live);
+NULL oznacza brak lub niepoprawną wartość, a nie zero.
+
+Backlog i zakres wydania: [docs/ANALYTICS_PLAN.md](docs/ANALYTICS_PLAN.md).
 
 ## Aktualizacja w WSL2
 
@@ -220,8 +249,8 @@ Wszystkie testy są offline. Opcjonalnie: `python3 -m pytest` po instalacji pyte
 
 ## Granice tego etapu
 
-SQLite, pełne dane regeneracyjne, synchronizacja przyrostowa, parsowanie FIT,
-analityka i MCP pozostają poza tym etapem. POC-09–12 wymagają akceptacji live. Nie wymuszamy 401/429 na prawdziwym API;
+Pełne dane regeneracyjne, synchronizacja przyrostowa, parsowanie FIT,
+analityka i MCP pozostają poza bieżącym wydaniem alpha. POC-09–12 wymagają akceptacji live. Nie wymuszamy 401/429 na prawdziwym API;
 te scenariusze sprawdzamy w testach z symulowanymi odpowiedziami.
 
 ## Dokumentacja źródłowa

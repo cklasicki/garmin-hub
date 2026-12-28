@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from collections import Counter
 from datetime import datetime, timezone
 
@@ -106,6 +107,12 @@ def reclassify(store: ActivityStore) -> dict:
     with store.locked():
         snapshot = store.load_index()
         updated = _reclassified_snapshot(store, snapshot, load_rules(store))
+        store.index(updated)
+        from .database import import_locked  # Avoid module-level circular import.
+        try:
+            updated["report"]["database"] = import_locked(store, updated)
+        except (sqlite3.Error, PrivateFileError, OSError):
+            updated["report"]["database"] = {"status": "error", "reason": "local_database_error"}
         store.index(updated)
         return updated["report"]
 

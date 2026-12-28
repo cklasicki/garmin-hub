@@ -1,2 +1,2 @@
-"""Garmin Training Data Hub, implementation phase POC-01–12."""
-__version__ = "0.1.3"
+"""Garmin Training Data Hub – training analytics foundations."""
+__version__ = "0.2.0a1"

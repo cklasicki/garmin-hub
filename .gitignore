@@ -26,3 +26,14 @@ access-token.lock
 
 # Local user-defined classification; may contain activity IDs.
 classification.json
+
+# SQLite sidecars
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.db-journal
+*.db-wal
+*.db-shm

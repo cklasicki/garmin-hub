@@ -1,0 +1,46 @@
+# v0.2 – Training Analytics: backlog
+
+Celem jest lokalny SQL i wiarygodne dane do analizy przygotowań do półmaratonu.
+30 dni historii początkowej, zachowanie starszych danych, WSL2, Python 3.12+,
+SQLite. Dane i sekrety nie opuszczają lokalnego magazynu bez decyzji użytkownika.
+
+| Task | Zakres | Kryterium akceptacji | Status |
+|---|---|---|---|
+| ANA-01 | SQLite, migracja schematu | Schema version 1, DB 600 poza Git, przyszła wersja nie jest nadpisywana | alpha – testy offline |
+| ANA-02 | Import istniejącego cache | Bez sieci; powtórzenie nie duplikuje; starsze aktywności zachowane; błędne rekordy raportowane | alpha – testy offline |
+| ANA-03 | Integracja sync i reclassify | Aktualizacja DB z tymi samymi regułami; błąd DB nie niszczy surowych danych; status DB osobno | alpha – testy offline |
+| ANA-04 | Weryfikacja live | Liczby kategorii zgodne z cache, porównanie pól REST z Garmin Connect, zero duplikatów | oczekuje WSL |
+| ANA-05 | FIT SDK i model sesji/lap/record/event | Dekodowanie legalnych syntetycznych fixture, kontrola CRC, brakujące pola NULL, parser wersjonowany | plan |
+| ANA-06 | Import FIT | Idempotentny po hash + wersja parsera, pliki wielosesyjne i błędy jawnie oznaczone, bez podwójnego liczenia | plan |
+| ANA-07 | Metryki biegu i CrossFit | Czas aktywny/całkowity, dystans, tempo, tętno, kadencja i dynamika jeśli dostępne, jednostki zweryfikowane live | plan |
+| ANA-08 | Strefy tętna | Snapshot granic wg sportu/metody; nie przypisuj obecnych stref wstecz bez danych; przerwy i brak HR osobno | plan |
+| ANA-09 | Agregacja tygodniowa | Tydzień lokalny pon–niedz, oddzielne outdoor/bieżnia/CF, jawne braki i niekompletne okna | plan |
+| ANA-10 | Dane regeneracyjne (kontynuacja POC-13–16) | Dzienny HRV, sen, HR spoczynkowe, stres, Body Battery, VO2max jeśli dostępne; NULL i źródło; walidacja okresu | plan |
+| ANA-11 | Trendy i obciążenia | 7/30 dni, liczba treningów, czas i dystans, Garmin load tylko gdy dostępny, jawna kompletność | plan |
+| ANA-12 | Eksport AI | Wersjonowany JSON, walidacja, brak GPS, ID konta, nazw, kluczy; tylko ręczne udostępnienie | plan |
+| ANA-13 | Akceptacja wydania | Testy offline, WSL live, instrukcja aktualizacji i odtworzenia bazy | plan |
+
+## Alpha v0.2.0a1 – ograniczenia
+
+SQLite przechowuje podsumowania i stan cache, bez próbek FIT i danych
+regeneracyjnych. Przypisanie REST distance/duration do metrów/sekund wymaga
+porównania z Garmin Connect. startTimeGMT jest interpretowany jako UTC, lokalna
+data aktywności pochodzi z startTimeLocal. Starsze dane z cache, bez wpisu w
+ostatnim indeksie, mogą mieć niezweryfikowaną aktualność szczegółów.
+DB status pokazuje stan zachowanej historii, nie gwarantuje kompletności dni.
+Nie usuwa automatycznie rekordów usuniętych na Garminie. Ponowny import może
+przeliczyć wszystkie reguły, ale ręczny wybór ID przez classify set pozostaje
+ograniczony do ostatniego indeksu. Nie ma jeszcze przyrostowego importu po hash
+ani automatycznej integracji z ChatGPT.
+
+## Kryteria lokalnego testu WSL
+
+1. Aktualizacja i `db import` bez ponownego pobierania danych.
+2. `db status` – liczba aktywności/kategorii zgodna z zachowanym cache.
+3. Powtórzenie `db import` – ta sama liczba aktywności.
+4. `sync --days 30` i `reclassify` aktualizują SQLite, stan błędów jest jawny.
+5. Kolejny etap po potwierdzeniu użytkownika: FIT i weryfikacja metryk.
+
+Training Readiness i recovery time nie zostały potwierdzone w API; nie obiecujemy
+ich w tej wersji, nie tworzymy zastępczych wyników. Eksport danych osobistych
+będzie świadomą decyzją użytkownika, nie automatycznym wysyłaniem.

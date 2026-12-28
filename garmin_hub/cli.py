@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+import sqlite3
 import tempfile
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from .activities import PAGE_SIZE, type_key
 from .classification import CATEGORIES, add_rule, load_rules, reclassify, set_override, read_local_record, remove_rule
 from .activity_store import ActivityStore, default_data_dir
 from .sync import sync_activities
+from .database import import_cache, database_status
 from .config import ConfigError, configure, load_key
 from .probe import run_probe
 from .private_files import PrivateFileError
@@ -51,7 +53,7 @@ def print_result(item: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="garmin-hub", description="Garmin Personal API – PoC diagnostyczny")
+    parser = argparse.ArgumentParser(prog="garmin-hub", description="Garmin Training Data Hub")
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
     config = commands.add_parser("configure", help="Bezpiecznie zapisz klucz w lokalnym katalogu użytkownika")
@@ -96,9 +98,19 @@ def main(argv: list[str] | None = None) -> int:
     clear = rule_cmd.add_parser("clear", help="Usuń ręczne nadpisanie")
     clear.add_argument("--id", required=True)
     rule_cmd.add_parser("show", help="Wyświetl lokalne reguły (mogą zawierać prywatne ID)")
+    database = commands.add_parser("db", help="Lokalny magazyn SQLite (offline)")
+    database.add_argument("--data-dir", type=Path, default=default_data_dir())
+    db_commands = database.add_subparsers(dest="db_command", required=True)
+    db_commands.add_parser("import", help="Importuj wszystkie lokalne aktywności bez Garmin API")
+    db_commands.add_parser("status", help="Wyświetl zbiorczy stan bazy")
     args = parser.parse_args(argv)
     logger = None
     try:
+        if args.command == "db":
+            store = ActivityStore(args.data_dir)
+            result = import_cache(store) if args.db_command == "import" else database_status(store)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 2 if result.get("status") == "partial" else 0
         if args.command == "configure":
             configure(replace=args.replace)
             print("OK: klucz zapisany lokalnie (600). Nie został wyświetlony.")
@@ -109,9 +121,10 @@ def main(argv: list[str] | None = None) -> int:
             report = reclassify(ActivityStore(args.data_dir))
             write_report(args.output, report)
             print("Zmienione kategorie:", report["reclassified_count"])
+            print("SQLite:", json.dumps(report["database"], ensure_ascii=False))
             print("Klasyfikacja:", json.dumps(report["classification"], ensure_ascii=False))
             print("Raport zbiorczy:", args.output)
-            return 0
+            return 0 if report["database"]["status"] == "complete" else 2
         if args.command == "classify":
             store = ActivityStore(args.data_dir)
             if args.rule_command == "rule-add":
@@ -175,8 +188,9 @@ def main(argv: list[str] | None = None) -> int:
                   "| FIT pobrane:", report["counts"]["fit_downloaded"],
                   "| FIT z cache:", report["counts"]["fit_cached"])
             print("Klasyfikacja:", json.dumps(report["classification"], ensure_ascii=False))
+            print("SQLite:", json.dumps(report["database"], ensure_ascii=False))
             print("Raport zbiorczy:", args.output)
-            return 0 if report["status"] == "complete" else 2
+            return 0 if report["status"] == "complete" and report["database"]["status"] == "complete" else 2
         print("Diagnostyka: maksymalnie 5 aktywności, do 7 dni danych zdrowotnych, bez zapisu wartości.")
         report = run_probe(client, days=args.days, include_fit=args.include_fit, on_result=print_result)
         write_report(args.output, report)
@@ -194,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
         elif exc.status == 429:
             print("Limit zapytań – odczekaj przed ponowną próbą.", file=sys.stderr)
         return 1
-    except (OSError, EOFError, ValueError, KeyError, TypeError):
+    except (OSError, EOFError, ValueError, KeyError, TypeError, sqlite3.Error):
         print("BŁĄD: nie można bezpiecznie odczytać lub zapisać lokalnego pliku.", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

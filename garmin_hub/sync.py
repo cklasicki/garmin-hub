@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections import Counter
+import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
 from .activities import PAGE_SIZE, activity_id, collect_activities, detail_for, local_day
 from .classification import classify_with_rules, load_rules
 from .activity_store import ActivityStore, FitError
 from .api import ApiError, Client
+from .database import import_locked
+from .private_files import PrivateFileError
 
 
 def stop_after(exc: ApiError) -> bool:
@@ -116,5 +119,11 @@ def sync_activities(client: Client, store: ActivityStore, *, days: int = 30,
             "fit_requested": not skip_fit,
             "note": "Aggregate diagnostic counts only; no activity IDs, names, GPS or measurement values.",
         }
-        store.index({"report": report, "activities": records})
+        snapshot = {"report": report, "activities": records}
+        store.index(snapshot)  # Preserve raw sync evidence even if SQLite fails.
+        try:
+            report["database"] = import_locked(store, snapshot)
+        except (sqlite3.Error, PrivateFileError, OSError):
+            report["database"] = {"status": "error", "reason": "local_database_error"}
+        store.index(snapshot)
         return report
