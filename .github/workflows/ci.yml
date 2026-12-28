@@ -30,8 +30,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Install pinned FIT SDK
+        run: python -m pip install -e ".[fit]"
       - name: Run offline tests
-        run: python -m unittest discover -s tests -v
+        run: |
+          python -c "import garmin_fit_sdk"
+          python -m unittest discover -s tests -v
       - name: Verify command line
         run: |
           python -m garmin_hub --version

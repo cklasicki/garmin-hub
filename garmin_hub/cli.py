@@ -17,6 +17,7 @@ from .classification import CATEGORIES, add_rule, load_rules, reclassify, set_ov
 from .activity_store import ActivityStore, default_data_dir
 from .sync import sync_activities
 from .database import import_cache, database_status
+from .fit_analytics import import_fit, fit_status, fit_summary, fit_laps
 from .config import ConfigError, configure, load_key
 from .probe import run_probe
 from .private_files import PrivateFileError
@@ -103,9 +104,33 @@ def main(argv: list[str] | None = None) -> int:
     db_commands = database.add_subparsers(dest="db_command", required=True)
     db_commands.add_parser("import", help="Importuj wszystkie lokalne aktywności bez Garmin API")
     db_commands.add_parser("status", help="Wyświetl zbiorczy stan bazy")
+    fit = commands.add_parser("fit", help="Dekodowanie FIT i metryki offline")
+    fit.add_argument("--data-dir", type=Path, default=default_data_dir())
+    fit_commands = fit.add_subparsers(dest="fit_command", required=True)
+    fit_import = fit_commands.add_parser("import", help="Dekoduj lokalne FIT do SQLite")
+    fit_import.add_argument("--force", action="store_true")
+    fit_commands.add_parser("status", help="Zbiorczy stan dekodowania")
+    fit_s = fit_commands.add_parser("summary", help="Metryki sesji (prywatne dane)")
+    fit_s.add_argument("--limit", type=int, default=10)
+    fit_l = fit_commands.add_parser("laps", help="Okrążenia wybranej aktywności (prywatne dane)")
+    fit_l.add_argument("--id", required=True)
     args = parser.parse_args(argv)
     logger = None
     try:
+        if args.command == "fit":
+            store = ActivityStore(args.data_dir)
+            if args.fit_command == "import":
+                result = import_fit(store, force=args.force)
+            elif args.fit_command == "status":
+                result = fit_status(store)
+            elif args.fit_command == "summary":
+                if not 1 <= args.limit <= 1000:
+                    parser.error("--limit musi należeć do zakresu 1–1000")
+                result = fit_summary(store, args.limit)
+            else:
+                result = fit_laps(store, args.id)
+            print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+            return 2 if isinstance(result, dict) and result.get("status") == "partial" else 0
         if args.command == "db":
             store = ActivityStore(args.data_dir)
             result = import_cache(store) if args.db_command == "import" else database_status(store)

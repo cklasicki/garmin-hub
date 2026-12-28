@@ -1,8 +1,47 @@
-# Garmin Training Data Hub v0.2.0a1 – SQLite foundation
+# Garmin Training Data Hub v0.2.0a2 – FIT analytics alpha
 
 Lokalny projekt integracji danych treningowych Garmin Connect.
-Stack: Python 3.12+, SQLite, WSL2. Wersja alpha dodaje SQLite jako
-odtwarzalną projekcję lokalnego magazynu JSON/ZIP/FIT. Nie parsuje jeszcze FIT.
+Stack: Python 3.12+, SQLite, WSL2. SQLite jest odtwarzalną projekcją lokalnego magazynu JSON/ZIP/FIT.
+Opcjonalny oficjalny Garmin FIT SDK dekoduje sesje, okrążenia, próbki i zdarzenia.
+
+## Aktualizacja FIT z v0.2.0a1 (WSL2)
+
+```bash
+git pull --ff-only
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[fit]'
+./garmin-hub --version
+./garmin-hub fit import
+./garmin-hub fit status
+./garmin-hub fit summary --limit 3
+```
+
+Jeśli masz już środowisko .venv, użyj go. Nie pobieraj ponownie danych z Garmin.
+Schemat bazy migruje automatycznie z 1 na 2; zachowuje podsumowania. Oficjalny
+SDK jest przypięty wersją w pyproject.toml. Dopóki go nie zainstalujesz,
+polecenia dotychczasowe pozostają dostępne. `fit import` przelicza tylko
+zmienione pliki oraz te z inną wersją dekodera; `--force` wymusza ponowne
+dekodowanie. `sync` i `db import` unieważniają zmienioną projekcję FIT,
+ale samo dekodowanie pozostaje jawnym poleceniem `fit import`.
+
+`fit summary` pokazuje osobno sesje (w tym wiele sesji w jednym FIT), a
+`fit laps --id ID` okrążenia. Nie publikuj wyników z ID i pomiarami.
+Zapisujemy czas aktywny (timer), elapsed, dystans, HR, prędkość, moc,
+kadencję, oscylację pionową, czas kontaktu z podłożem, długość kroku i
+vertical ratio, o ile występują w pliku. Tempo = czas timer / dystans, nie
+moving pace. Kadencja pozostaje w jednostce FIT (cykle/min); nie przeliczamy
+automatycznie na kroki/min do czasu porównania z Garmin Connect. Braki to NULL,
+nie zero. Próbki bez znacznika czasu pozostają jawnie niekompletne.
+GPS nie jest kopiowany do tabel FIT. Nie eksportujemy danych przez sieć.
+
+Import odrzuca zły CRC, niepełne pliki, pliki bez sesji oraz wieloplikowe ZIP
+(nie zgadujemy, czy pliki są duplikatami czy segmentami). Wielosesyjny pojedynczy
+FIT jest zapisywany jako osobne sesje; na razie bez przypisywania próbek do
+sesji, bez sumowania do obciążeń. `fit status` pokazuje stan projekcji z ostatniego
+importu, nie weryfikuje plików przy każdym odczycie.
+
+SDK: https://github.com/garmin/fit-python-sdk
 
 ## Migracja z v0.1.3 (offline)
 
@@ -27,8 +66,8 @@ Importowane rekordy są aktualizowane po ID, bez duplikatów. Błędne rekordy
 nie usuwają poprzednich poprawnych wierszy. Status `partial` oznacza
 niepełny import, a nie brak treningu; status synchronizacji API i SQLite są
 niezależne. Baza nie usuwa automatycznie aktywności skasowanych na Garminie.
-Pliki surowe pozostają źródłem do ponownego importu. FIT jest weryfikowany
-sumą kontrolną magazynu, nie dekodowany. Wskaźniki REST zapisywane są
+Pliki surowe pozostają źródłem do ponownego importu. FIT w podstawowym imporcie DB jest weryfikowany
+sumą kontrolną magazynu, a dekodowany osobnym poleceniem fit import. Wskaźniki REST zapisywane są
 z założeniem jednostek: metry i sekundy (do sprawdzenia live);
 NULL oznacza brak lub niepoprawną wartość, a nie zero.
 
@@ -249,8 +288,8 @@ Wszystkie testy są offline. Opcjonalnie: `python3 -m pytest` po instalacji pyte
 
 ## Granice tego etapu
 
-Pełne dane regeneracyjne, synchronizacja przyrostowa, parsowanie FIT,
-analityka i MCP pozostają poza bieżącym wydaniem alpha. POC-09–12 wymagają akceptacji live. Nie wymuszamy 401/429 na prawdziwym API;
+Pełne dane regeneracyjne, synchronizacja przyrostowa, analityka tygodniowa,
+wyliczenie stref tętna i MCP pozostają poza bieżącym wydaniem alpha. POC-09–12 wymagają akceptacji live. Nie wymuszamy 401/429 na prawdziwym API;
 te scenariusze sprawdzamy w testach z symulowanymi odpowiedziami.
 
 ## Dokumentacja źródłowa
