@@ -1,19 +1,26 @@
-# Garmin Training Data Hub v0.1.1 – POC-01–08
+# Garmin Training Data Hub v0.1.2 – POC-01–12
 
 Lokalny projekt integracji danych treningowych Garmin Connect.
-Stack docelowy: Python 3.12+, SQLite, WSL2. Obecna wersja to klient REST
-i diagnostyka, nie pełna synchronizacja. Pierwsze wywołania API zostały zweryfikowane; zmiany POC-05–08 przetestowano
+Stack docelowy: Python 3.12+, SQLite, WSL2. Obecna wersja obejmuje klient REST, diagnostykę oraz synchronizację aktywności
+i oryginalnych FIT do prywatnego katalogu (bez SQLite). Pierwsze wywołania API zostały zweryfikowane; zmiany POC-05–08 przetestowano
 lokalnie z symulowanym transportem.
 
 ## Aktualizacja w WSL2
 
-Rozpakuj ZIP do nowego katalogu w systemie plików WSL (np. pod ~/projects).
-Nie musisz konfigurować klucza ponownie. Poprzedni klucz pozostaje w katalogu
-użytkownika. Nie nadpisuj niezatwierdzonych lokalnych zmian w istniejącym repo.
+Sklonuj repozytorium do systemu plików WSL (np. pod ~/projects).
+Przy kolejnych wersjach wykonaj git pull --ff-only z istniejącego klonu.
+Nie musisz konfigurować klucza ponownie; znajduje się poza repozytorium.
+
+```bash
+mkdir -p ~/projects
+cd ~/projects
+git clone https://github.com/cklasicki/garmin-hub.git
+cd garmin-hub
+```
 
 ```bash
 python3 --version
-cd ~/projects/garmin-training-data-hub
+cd ~/projects/garmin-hub
 chmod +x garmin-hub
 ./garmin-hub --version
 ```
@@ -103,16 +110,64 @@ stały alias zasobu, metodę, kod HTTP, numer próby i czas retry.
 Nie logujemy URL-i z identyfikatorami, parametrów zapytań, nagłówków,
 tokenów, kluczy ani treści odpowiedzi. Cache i logi nie są w repozytorium.
 
-## Repozytorium i testy
-
-Archiwum zawiera pełny szkielet bez historii .git. Jeśli nie masz repozytorium:
+## POC-09–12: pełne okno aktywności i FIT
 
 ```bash
-git init -b main
-git add .
-git status --short
-git commit -m "POC-01-08: Garmin Personal API client"
+./garmin-hub sync --days 30
+./garmin-hub activities --limit 10
 ```
+
+Synchronizacja korzysta z 30 dni kalendarzowych (włącznie z dzisiejszym dniem,
+według daty lokalnej w WSL). Pobiera strony po 20 rekordów aż do pustej strony,
+deduplikuje identyfikatory, raportuje niekompletne okno lub błędy paginacji.
+Pobiera szczegóły wszystkich znalezionych aktywności oraz oryginalne pliki,
+jeżeli są dostępne. 404 pliku FIT jest raportowane jako brak pliku, np.
+przy ręcznie utworzonej aktywności; nie blokuje pozostałych treningów.
+Wynik `complete` oznacza kompletną listę i brak błędów pobierania szczegółów/FIT;
+brak dostępnego FIT (404 lub pusta odpowiedź) jest osobno liczony.
+Na razie nie porównujemy całej historii z Garmin Connect automatycznie.
+
+Pliki surowe są przechowywane poza Git:
+
+```text
+~/.local/share/garmin-training-data-hub/
+  activities/<activity_id>/
+    summary.json
+    detail.json
+    original.zip
+    activity.fit
+    fit-manifest.json
+  last-sync-index.json
+  sync.lock
+```
+
+Katalogi 700, pliki 600. W przypadku kilku FIT nazwy mają kontrolowany numer.
+Oryginał ZIP jest zachowany. Cache FIT jest sprawdzany na podstawie sum SHA-256;
+kolejna synchronizacja ponownie pobiera listę i szczegóły, ale pomija poprawny
+lokalny FIT. Nie jest to jeszcze synchronizacja przyrostowa.
+Inny prywatny katalog można podać przez --data-dir; nie wolno umieszczać go w Git.
+Dane surowe mogą zawierać pomiary zdrowotne, ID, nazwy oraz GPS. Nie udostępniaj ich.
+
+```bash
+./garmin-hub sync --days 30 --skip-fit
+./garmin-hub sync --days 30 --refresh-fit
+```
+
+Domyślny raport zbiorczy: reports/sync-report.json. Zawiera daty zakresu,
+liczby stron i aktywności, liczniki szczegółów/FIT, kategorie oraz błędy,
+bez ID, nazw, GPS i pomiarów. Przejrzyj go przed udostępnieniem.
+Polecenie activities działa offline i pokazuje datę, kategorię oraz statusy
+z ostatniego uruchomienia, także gdy synchronizacja była częściowa.
+
+Klasyfikacja rozróżnia running_outdoor, running_treadmill, crossfit,
+running_unspecified, strength_training, hiit, other lub unknown.
+Brak danych GPS nie jest automatycznie uznawany za bieżnię. HIIT i trening
+siłowy nie są automatycznie klasyfikowane jako CrossFit.
+
+## Repozytorium i testy
+
+Kod jest wersjonowany w GitHub. GitHub Actions uruchamia testy offline dla
+Pythona 3.12 i 3.13 po push i pull request do main.
 
 Nie publikuj danych. Ignorowane są .env, data/, reports/, token cache,
 logi, FIT, SQLite, venv i cache Pythona.
@@ -125,8 +180,8 @@ Wszystkie testy są offline. Opcjonalnie: `python3 -m pytest` po instalacji pyte
 
 ## Granice tego etapu
 
-SQLite, pełna paginacja 30 dni, magazyn FIT, synchronizacja przyrostowa, analityka
-i MCP pozostają poza tym etapem. Nie wymuszamy 401/429 na prawdziwym API;
+SQLite, pełne dane regeneracyjne, synchronizacja przyrostowa, parsowanie FIT,
+analityka i MCP pozostają poza tym etapem. POC-09–12 wymagają akceptacji live. Nie wymuszamy 401/429 na prawdziwym API;
 te scenariusze sprawdzamy w testach z symulowanymi odpowiedziami.
 
 ## Dokumentacja źródłowa

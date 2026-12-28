@@ -14,3 +14,16 @@
 Weryfikacja nowej wersji live: uruchomić dwukrotnie auth test (drugie powinno użyć
 cache), następnie probe. Retry i 401 sprawdzono na symulacjach, nie wymuszamy
 błędów na prawdziwym API. Kolejny etap: POC-09–12, pełna historia 30 dni.
+
+## POC-09–12 (v0.1.2)
+
+| Zadanie | Status | Kryterium zamknięcia |
+|---|---|---|
+| POC-09 | Kod gotowy – test live oczekuje | Pełna historia ostatnich 30 dni z paginacją do pustej strony, raport kompletności. |
+| POC-10 | Kod gotowy – test live oczekuje | Zapis szczegółów aktywności po walidacji ID, raport brakujących szczegółów. |
+| POC-11 | Kod gotowy – test live oczekuje | ZIP/FIT zapisany poza Git, kontrolowana ekstrakcja, SHA-256, cache plików. |
+| POC-12 | Kod gotowy – test live oczekuje | Klasyfikacja running_outdoor, running_treadmill, crossfit, running_unspecified i pozostałe. |
+
+Akceptacja: lokalny `./garmin-hub sync --days 30`, następnie powtórzenie
+dla potwierdzenia cache FIT oraz sprawdzenie raportu zbiorczego.
+Kolejny etap: POC-13–16 – pobieranie danych regeneracyjnych.

@@ -42,3 +42,17 @@ dni ani pomiarów.
   pól. Nie obiecujemy ich bez dalszej weryfikacji.
 - Brak mapowania faktycznych wartości sportu z powodu raportu bez wartości.
   Rozróżnienie bieżni, outdoor i CrossFit wymaga następnego etapu.
+
+## Zasady ingestu v0.1.2
+
+- API listy: startDate/endDate (włącznie), start jako offset, limit 20,
+  kontynuacja do pustej strony, nawet gdy strona jest krótka. Limit 200 stron;
+  duplikaty, brak daty lokalnej, rekord poza oknem i brak postępu zostają
+  oznaczone w raporcie jako niepełna synchronizacja.
+- Activity ID: dodatni identyfikator liczbowy, walidowany przed zapisem i
+  wstawieniem do ścieżki REST. Szczegóły muszą mieć zgodny identyfikator.
+- FIT: ZIP zachowywany w oryginale, wyłącznie pasujące rekordy FIT są wyjmowane
+  pod kontrolowanymi nazwami; limit liczby i rozmiaru wpisów, podstawowa
+  weryfikacja nagłówka i suma SHA-256. Pełny parser rekordów FIT dopiero później.
+- Klasyfikacja: jawny typeKey > zgodny tytuł aktywności / metadane GPS >
+  running_unspecified albo other/unknown. HIIT/strength nie jest automatycznie CF.

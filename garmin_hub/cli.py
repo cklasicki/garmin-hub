@@ -11,6 +11,9 @@ from pathlib import Path
 
 from . import __version__
 from .api import ApiError, Client
+from .activities import PAGE_SIZE
+from .activity_store import ActivityStore, default_data_dir
+from .sync import sync_activities
 from .config import ConfigError, configure, load_key
 from .probe import run_probe
 from .private_files import PrivateFileError
@@ -61,6 +64,17 @@ def main(argv: list[str] | None = None) -> int:
     probe.add_argument("--days", type=positive_days, default=30)
     probe.add_argument("--include-fit", action="store_true", help="Sprawdź pobranie jednego oryginalnego pliku")
     probe.add_argument("--output", type=Path, default=Path("reports/probe-report.json"))
+    sync = commands.add_parser("sync", help="Pobierz pełne okno aktywności, szczegóły i FIT")
+    sync.add_argument("--days", type=positive_days, default=30)
+    sync.add_argument("--data-dir", type=Path, default=default_data_dir())
+    sync.add_argument("--output", type=Path, default=Path("reports/sync-report.json"),
+                      help="Raport zbiorczy bez wartości pomiarów")
+    options = sync.add_mutually_exclusive_group()
+    options.add_argument("--skip-fit", action="store_true", help="Nie pobieraj plików FIT")
+    options.add_argument("--refresh-fit", action="store_true", help="Pobierz ponownie nawet poprawny lokalny FIT")
+    activities = commands.add_parser("activities", help="Wyświetl lokalny indeks ostatniej synchronizacji (offline)")
+    activities.add_argument("--data-dir", type=Path, default=default_data_dir())
+    activities.add_argument("--limit", type=int, default=10)
     args = parser.parse_args(argv)
     logger = None
     try:
@@ -69,6 +83,15 @@ def main(argv: list[str] | None = None) -> int:
             print("OK: klucz zapisany lokalnie (600). Nie został wyświetlony.")
             if "GARMIN_API_KEY" in os.environ:
                 print("Uwaga: zmienna GARMIN_API_KEY ma pierwszeństwo przed zapisanym kluczem.")
+            return 0
+        if args.command == "activities":
+            if not 1 <= args.limit <= 1000:
+                parser.error("--limit musi należeć do zakresu 1–1000")
+            snapshot = ActivityStore(args.data_dir).load_index()
+            print("Status ostatniej synchronizacji:", snapshot["report"]["status"])
+            print("DATA        KATEGORIA             DETAIL       FIT")
+            for item in sorted(snapshot["activities"], key=lambda x: x.get("date") or "", reverse=True)[:args.limit]:
+                print(f"{item.get('date') or '-':12} {item['category']:21} {item['detail_status']:12} {item['fit_status']}")
             return 0
         cache = TokenCache()
         if args.command == "auth" and args.auth_command == "clear-cache":
@@ -87,6 +110,21 @@ def main(argv: list[str] | None = None) -> int:
                 raise ApiError("unexpected_activity_types_format", status)
             print(f"OK: Bearer token działa – activity_types HTTP {status}.")
             return 0
+        if args.command == "sync":
+            store = ActivityStore(args.data_dir)
+            print(f"Synchronizacja: {args.days} dni, pliki lokalne (prywatny magazyn).")
+            report = sync_activities(client, store, days=args.days, skip_fit=args.skip_fit,
+                                     refresh_fit=args.refresh_fit,
+                                     progress=lambda n, total: print(f"Aktywność {n}/{total}") if n == total or n % 5 == 0 else None)
+            write_report(args.output, report)
+            print("Status:", report["status"])
+            print("Aktywności:", report["counts"]["summaries_saved"],
+                  "| szczegóły:", report["counts"]["details_saved"],
+                  "| FIT pobrane:", report["counts"]["fit_downloaded"],
+                  "| FIT z cache:", report["counts"]["fit_cached"])
+            print("Klasyfikacja:", json.dumps(report["classification"], ensure_ascii=False))
+            print("Raport zbiorczy:", args.output)
+            return 0 if report["status"] == "complete" else 2
         print("Diagnostyka: maksymalnie 5 aktywności, do 7 dni danych zdrowotnych, bez zapisu wartości.")
         report = run_probe(client, days=args.days, include_fit=args.include_fit, on_result=print_result)
         write_report(args.output, report)
@@ -104,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
         elif exc.status == 429:
             print("Limit zapytań – odczekaj przed ponowną próbą.", file=sys.stderr)
         return 1
-    except (OSError, EOFError):
+    except (OSError, EOFError, ValueError, KeyError, TypeError):
         print("BŁĄD: nie można bezpiecznie odczytać lub zapisać lokalnego pliku.", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
