@@ -204,6 +204,16 @@ def _activity_stats(rows):
         "seconds": {k: round(sum(x[k] for x in zone_rows), 3) if zone_rows else None for k in ZONE_KEYS},
         "historical_boundaries_known": False,
     }
+    paired = [x for x in zone_rows if x["sessions"] == 1 and x["timer_s"] is not None]
+    timer = sum(x["timer_s"] for x in paired)
+    zone_time = sum(sum(x[k] for k in ZONE_KEYS) for x in paired)
+    out["garmin_reported_zones"]["timer_comparison"] = {
+        "paired_activities": len(paired), "timer_s": round(timer, 3) if paired else None,
+        "reported_zone_s": round(zone_time, 3) if paired else None,
+        "difference_timer_minus_zones_s": round(timer-zone_time, 3) if paired else None,
+        "reported_zone_to_timer_pct": round(zone_time/timer*100, 2) if timer else None,
+        "note": "Unallocated time may be below zone 1, missing HR or a source/time mismatch; not inferred.",
+    }
     return out
 
 

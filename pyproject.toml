@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "garmin-training-data-hub"
-version = "0.2.0a3"
+version = "0.2.0a4"
 description = "Local Garmin Connect training data hub for half-marathon training"
 requires-python = ">=3.12"
 dependencies = []

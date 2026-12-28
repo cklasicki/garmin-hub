@@ -10,6 +10,7 @@ from garmin_hub.database import import_cache, connection
 from garmin_hub.fit_analytics import import_fit
 from garmin_hub.private_files import PrivateFileError
 from garmin_hub.training_analytics import (
+    _activity_stats,
     sync_zones, zone_profiles, historical_zones, compare_zones, weekly_report,
     integrate_hr, active_intervals, ZONE_PATH,
 )
@@ -119,6 +120,13 @@ class ZoneTests(unittest.TestCase):
         self.assertEqual(result["z2_s"],10)
         self.assertEqual(result["coverage_pct"],100)
         self.assertFalse(result["historical_boundaries_known"])
+
+    def test_zone_timer_comparison_is_not_inferred_hr(self):
+        row={"sessions":1,"timer_s":100,"distance_m":0,"training_load":10,
+             "z1_s":20,"z2_s":10,"z3_s":0,"z4_s":0,"z5_s":0}
+        compare=_activity_stats([row])["garmin_reported_zones"]["timer_comparison"]
+        self.assertEqual(compare["reported_zone_to_timer_pct"],30)
+        self.assertEqual(compare["difference_timer_minus_zones_s"],70)
 
     def test_weekly_groups_no_double_count_and_partial_windows(self):
         self.store.summary("1",activity(1,"running","Run",day="2026-01-05",startLatitude=50,

@@ -1,8 +1,53 @@
-# Garmin Training Data Hub v0.2.0a3 – HR zones & weekly analytics
+# Garmin Training Data Hub v0.2.0a4 – Recovery & trends
 
 Lokalny projekt integracji danych treningowych Garmin Connect.
 Stack: Python 3.12+, SQLite, WSL2. SQLite jest odtwarzalną projekcją lokalnego magazynu JSON/ZIP/FIT.
 Opcjonalny oficjalny Garmin FIT SDK dekoduje sesje, okrążenia, próbki i zdarzenia.
+
+## Aktualizacja z v0.2.0a3 – regeneracja i trendy
+
+```bash
+git pull --ff-only
+./garmin-hub db status
+./garmin-hub recovery sync --days 7
+./garmin-hub recovery status --days 7
+```
+
+Po potwierdzeniu pierwszej synchronizacji:
+
+```bash
+./garmin-hub recovery sync --days 30
+./garmin-hub recovery daily --days 7
+./garmin-hub report trends
+```
+
+Schemat 4 migruje automatycznie, zachowuje aktywności, FIT i strefy. Bez nowych
+zależności. Jedynie recovery sync pobiera dane; reszta offline. Używamy sześciu
+źródeł: HRV, sleep, Body Battery, stress, daily summary i VO2max; maks. 7 dni
+na zapytanie (6 zapytań/7 dni, do 30 zapytań/30 dni). Używamy wcześniejszej
+polityki retry/rate limit. Przy 429/401 lub awarii sieci zatrzymujemy kolejne
+żądania. Dane wcześniej zapisane pozostają. Brakujące daty i wartości NULL
+pozostają jawne; sprzeczne duplikaty oraz rekordy poza zakresem są raportowane
+i pomijane. Garmin może zwrócić rekord snu bez daty; jest oznaczany jako
+niepoprawny, nie przypisujemy go na podstawie pozycji na liście.
+Status complete oznacza wykonanie/zwalidowanie zapytań, nie pokrycie 100% dni.
+
+Zapisujemy jedynie znormalizowane pola dzienne z allowlisty, per źródło/data/
+seria, a nie pełne odpowiedzi zdrowotne, ID, komentarze lub surowe próbki.
+Powtórne pobranie aktualizuje zwrócone rekordy; brak rekordu/błąd nie usuwa
+starszego poprawnego pomiaru (zachowujemy fetched_utc). VO2max generic i cycling
+są liczone osobno. Tętno spoczynkowe, kroki oraz min/max/latest Body Battery
+pochodzą z daily summary; charged/drained z endpointu Body Battery. Stres
+z dwóch źródeł pozostaje rozdzielony. Nie ma jeszcze intraday HR/BB, Training
+Readiness ani Recovery Time; nie szacujemy ich na podstawie arbitralnego wzoru.
+
+Raport trends podaje dla 7/30 dni znane sumy treningów, obciążenie Garmin,
+czas i dystans i średnie/ostatnie wartości dzienne wraz z liczbą dni z danymi.
+Nie jest modelem medycznym ani rekomendacją treningu. Dodatkowo raport
+weekly zawiera porównanie sumy czasu w strefach Garmin z czasem timer FIT
+tylko dla sparowanych aktywności; brakujący czas nie zostaje przypisany
+do żadnej strefy. Jednostki i semantyka wartości wymagają porównania live.
+Raporty mogą zawierać dane zdrowotne; nie publikuj ich w repozytorium.
 
 ## Aktualizacja z v0.2.0a2 – strefy tętna i tygodnie
 
@@ -337,7 +382,7 @@ Wszystkie testy są offline. Opcjonalnie: `python3 -m pytest` po instalacji pyte
 
 ## Granice tego etapu
 
-Pełne dane regeneracyjne, synchronizacja przyrostowa, pełna analityka trendów i MCP pozostają poza bieżącym wydaniem alpha. POC-09–12 wymagają akceptacji live. Nie wymuszamy 401/429 na prawdziwym API;
+Automatyczna synchronizacja przyrostowa, eksport AI i MCP pozostają poza bieżącym wydaniem alpha. POC-09–12 wymagają akceptacji live. Nie wymuszamy 401/429 na prawdziwym API;
 te scenariusze sprawdzamy w testach z symulowanymi odpowiedziami.
 
 ## Dokumentacja źródłowa

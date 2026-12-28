@@ -20,6 +20,7 @@ from .sync import sync_activities
 from .database import import_cache, database_status
 from .fit_analytics import import_fit, fit_status, fit_summary, fit_laps
 from .training_analytics import sync_zones, zone_profiles, historical_zones, compare_zones, weekly_report
+from .recovery import sync_recovery, recovery_status, recovery_daily, trend_report
 from .config import ConfigError, configure, load_key
 from .probe import run_probe
 from .private_files import PrivateFileError
@@ -132,10 +133,28 @@ def main(argv: list[str] | None = None) -> int:
     weekly = report_commands.add_parser("weekly", help="Tygodnie poniedziałek–niedziela")
     weekly.add_argument("--weeks", type=int, default=4)
     weekly.add_argument("--end-date", type=date.fromisoformat)
+    trends = report_commands.add_parser("trends", help="Trendy 7/30 dni, bez modelu gotowości")
+    trends.add_argument("--end-date", type=date.fromisoformat)
+    recovery = commands.add_parser("recovery", help="Dane regeneracyjne Garmin")
+    recovery.add_argument("--data-dir", type=Path, default=default_data_dir())
+    rcmd = recovery.add_subparsers(dest="recovery_command", required=True)
+    for name in ("sync", "status", "daily"):
+        r = rcmd.add_parser(name)
+        r.add_argument("--days", type=positive_days, default=7 if name == "daily" else 30)
+        r.add_argument("--end-date", type=date.fromisoformat)
     args = parser.parse_args(argv)
     logger = None
     try:
+        if args.command == "recovery" and args.recovery_command != "sync":
+            func = recovery_status if args.recovery_command == "status" else recovery_daily
+            print(json.dumps(func(ActivityStore(args.data_dir), args.days, args.end_date),
+                             ensure_ascii=False, indent=2, allow_nan=False))
+            return 0
         if args.command == "report":
+            if args.report_command == "trends":
+                print(json.dumps(trend_report(ActivityStore(args.data_dir), args.end_date),
+                                 ensure_ascii=False, indent=2, allow_nan=False))
+                return 0
             if not 1 <= args.weeks <= 52:
                 parser.error("--weeks musi należeć do zakresu 1–52")
             print(json.dumps(weekly_report(ActivityStore(args.data_dir), args.weeks, args.end_date),
@@ -230,6 +249,10 @@ def main(argv: list[str] | None = None) -> int:
         client = Client(cache=cache, logger=logger)
         source = client.authenticate(key, force_refresh=getattr(args, "force_refresh", False))
         print("OK: aktywny access token (" + ("cache lokalny" if source == "cache" else "nowa autoryzacja") + ").")
+        if args.command == "recovery":
+            result = sync_recovery(client, ActivityStore(args.data_dir), days=args.days, end=args.end_date)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 2 if result["status"] == "partial" else 0
         if args.command == "zones":
             print(json.dumps(sync_zones(client, ActivityStore(args.data_dir)), ensure_ascii=False, indent=2))
             return 0
