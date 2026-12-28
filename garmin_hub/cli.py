@@ -11,7 +11,8 @@ from pathlib import Path
 
 from . import __version__
 from .api import ApiError, Client
-from .activities import PAGE_SIZE
+from .activities import PAGE_SIZE, type_key
+from .classification import CATEGORIES, add_rule, load_rules, reclassify, set_override, read_local_record, remove_rule
 from .activity_store import ActivityStore, default_data_dir
 from .sync import sync_activities
 from .config import ConfigError, configure, load_key
@@ -75,6 +76,26 @@ def main(argv: list[str] | None = None) -> int:
     activities = commands.add_parser("activities", help="Wyświetl lokalny indeks ostatniej synchronizacji (offline)")
     activities.add_argument("--data-dir", type=Path, default=default_data_dir())
     activities.add_argument("--limit", type=int, default=10)
+    activities.add_argument("--show-types", action="store_true", help="Lokalnie pokaż ID, nazwę i typ Garmina")
+    rec = commands.add_parser("reclassify", help="Przelicz kategorie offline na zapisanych aktywnościach")
+    rec.add_argument("--data-dir", type=Path, default=default_data_dir())
+    rec.add_argument("--output", type=Path, default=Path("reports/reclassify-report.json"))
+    rules = commands.add_parser("classify", help="Zarządzaj lokalnymi regułami i ręcznymi korektami")
+    rules.add_argument("--data-dir", type=Path, default=default_data_dir())
+    rule_cmd = rules.add_subparsers(dest="rule_command", required=True)
+    rule_add = rule_cmd.add_parser("rule-add", help="Dodaj lub zaktualizuj regułę typu i opcjonalnej nazwy")
+    rule_add.add_argument("--type", required=True, dest="type_key")
+    rule_add.add_argument("--name-contains", default="")
+    rule_add.add_argument("--category", required=True, choices=CATEGORIES)
+    rule_remove = rule_cmd.add_parser("rule-remove", help="Usuń regułę typu i nazwy")
+    rule_remove.add_argument("--type", required=True, dest="type_key")
+    rule_remove.add_argument("--name-contains", default="")
+    override = rule_cmd.add_parser("set", help="Ręcznie ustaw kategorię lokalnej aktywności")
+    override.add_argument("--id", required=True)
+    override.add_argument("--category", required=True, choices=CATEGORIES)
+    clear = rule_cmd.add_parser("clear", help="Usuń ręczne nadpisanie")
+    clear.add_argument("--id", required=True)
+    rule_cmd.add_parser("show", help="Wyświetl lokalne reguły (mogą zawierać prywatne ID)")
     args = parser.parse_args(argv)
     logger = None
     try:
@@ -84,14 +105,45 @@ def main(argv: list[str] | None = None) -> int:
             if "GARMIN_API_KEY" in os.environ:
                 print("Uwaga: zmienna GARMIN_API_KEY ma pierwszeństwo przed zapisanym kluczem.")
             return 0
+        if args.command == "reclassify":
+            report = reclassify(ActivityStore(args.data_dir))
+            write_report(args.output, report)
+            print("Zmienione kategorie:", report["reclassified_count"])
+            print("Klasyfikacja:", json.dumps(report["classification"], ensure_ascii=False))
+            print("Raport zbiorczy:", args.output)
+            return 0
+        if args.command == "classify":
+            store = ActivityStore(args.data_dir)
+            if args.rule_command == "rule-add":
+                add_rule(store, type_key_value=args.type_key, name_contains=args.name_contains, category=args.category)
+            elif args.rule_command == "rule-remove":
+                remove_rule(store, type_key_value=args.type_key, name_contains=args.name_contains)
+            elif args.rule_command == "set":
+                set_override(store, args.id, args.category)
+            elif args.rule_command == "clear":
+                set_override(store, args.id, None)
+            else:
+                store.prepare()
+                print(json.dumps(load_rules(store), ensure_ascii=False, indent=2))
+                return 0
+            print("OK: reguła zapisana lokalnie. Uruchom reclassify, aby przeliczyć indeks offline.")
+            return 0
         if args.command == "activities":
             if not 1 <= args.limit <= 1000:
                 parser.error("--limit musi należeć do zakresu 1–1000")
-            snapshot = ActivityStore(args.data_dir).load_index()
+            store = ActivityStore(args.data_dir)
+            snapshot = store.load_index()
             print("Status ostatniej synchronizacji:", snapshot["report"]["status"])
             print("DATA        KATEGORIA             DETAIL       FIT")
             for item in sorted(snapshot["activities"], key=lambda x: x.get("date") or "", reverse=True)[:args.limit]:
                 print(f"{item.get('date') or '-':12} {item['category']:21} {item['detail_status']:12} {item['fit_status']}")
+                if args.show_types:
+                    aid = item["activity_id"]
+                    summary = read_local_record(store, aid, "summary.json")
+                    detail = read_local_record(store, aid, "detail.json") if item.get("detail_status") == "ok" else None
+                    print("  ID:", aid, "| Name:", json.dumps(summary.get("activityName"), ensure_ascii=False),
+                          "| Type:", type_key(summary, "activityType"),
+                          "| Detail type:", type_key(detail, "activityTypeDTO"))
             return 0
         cache = TokenCache()
         if args.command == "auth" and args.auth_command == "clear-cache":

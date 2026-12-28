@@ -27,3 +27,10 @@ błędów na prawdziwym API. Kolejny etap: POC-09–12, pełna historia 30 dni.
 Akceptacja: lokalny `./garmin-hub sync --days 30`, następnie powtórzenie
 dla potwierdzenia cache FIT oraz sprawdzenie raportu zbiorczego.
 Kolejny etap: POC-13–16 – pobieranie danych regeneracyjnych.
+
+## v0.1.3 – korekta POC-12
+
+- Nazwa CrossFit rozpoznawana dla typu indoor_cardio, niezależnie od klucza typu bazowego.
+- Osobne kategorie walking i cardio.
+- Reclassify offline oraz prywatne reguły i ręczne nadpisania stosowane przy sync.
+- Oczekuje na test akceptacyjny po aktualizacji lokalnego indeksu.

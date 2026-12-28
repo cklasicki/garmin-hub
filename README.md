@@ -1,4 +1,4 @@
-# Garmin Training Data Hub v0.1.2 – POC-01–12
+# Garmin Training Data Hub v0.1.3 – POC-01–12
 
 Lokalny projekt integracji danych treningowych Garmin Connect.
 Stack docelowy: Python 3.12+, SQLite, WSL2. Obecna wersja obejmuje klient REST, diagnostykę oraz synchronizację aktywności
@@ -163,6 +163,46 @@ Klasyfikacja rozróżnia running_outdoor, running_treadmill, crossfit,
 running_unspecified, strength_training, hiit, other lub unknown.
 Brak danych GPS nie jest automatycznie uznawany za bieżnię. HIIT i trening
 siłowy nie są automatycznie klasyfikowane jako CrossFit.
+
+## Klasyfikacja nazwanych profili i korekty lokalne
+
+Profil Garmin zbudowany na indoor cardio może mieć typu `indoor_cardio`
+i nazwę `CrossFit`. Jawna nazwa CrossFit w podsumowaniu lub szczegółach
+pozwala rozpoznać go jako CrossFit; typ indoor_cardio bez takiej nazwy
+pozostaje cardio. Jawny typ walking jest klasyfikowany jako walking.
+
+Po aktualizacji nie trzeba pobierać aktywności ponownie:
+
+```bash
+./garmin-hub reclassify
+./garmin-hub activities --limit 10
+```
+
+Reclassify ponownie wykorzystuje lokalne summary.json/detail.json,
+aktualizuje tylko kategorie i źródła klasyfikacji w indeksie. Zachowuje
+oryginalne liczniki, zakres dat i status pobierania. Raport zbiorczy
+reports/reclassify-report.json nie zawiera ID ani nazw aktywności.
+
+Opcjonalne własne reguły i korekty (offline):
+
+```bash
+./garmin-hub activities --limit 10 --show-types
+./garmin-hub classify rule-add --type indoor_cardio --name-contains WOD --category crossfit
+./garmin-hub classify show
+./garmin-hub classify set --id 123 --category crossfit
+./garmin-hub classify clear --id 123
+./garmin-hub classify rule-remove --type indoor_cardio --name-contains WOD
+./garmin-hub reclassify
+```
+
+ID 123 jest tylko przykładem. Reguła bez --name-contains dotyczy całego typu;
+nie używaj jej do utożsamiania każdego cardio z CrossFitem bez upewnienia się.
+Priorytet: ręczne nadpisanie > reguła typu z nazwą > reguła samego typu >
+wbudowany klasyfikator. Przy regułach równie szczegółowych wygrywa ostatnia
+dodana. Reguły i ręczne korekty przechowujemy w prywatnym pliku
+classification.json w magazynie danych, nie w Git. Są stosowane również przy
+kolejnych synchronizacjach. Opcja --show-types oraz classify show pokazują
+lokalne informacje (w tym ID); nie udostępniaj ich publicznie.
 
 ## Repozytorium i testy
 

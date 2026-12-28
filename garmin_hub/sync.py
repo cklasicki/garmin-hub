@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
-from .activities import PAGE_SIZE, activity_id, classify, collect_activities, detail_for, local_day
+from .activities import PAGE_SIZE, activity_id, collect_activities, detail_for, local_day
+from .classification import classify_with_rules, load_rules
 from .activity_store import ActivityStore, FitError
 from .api import ApiError, Client
 
@@ -33,6 +34,7 @@ def sync_activities(client: Client, store: ActivityStore, *, days: int = 30,
     issues = Counter()
     records = []
     with store.locked():
+        rules = load_rules(store)
         pages = collect_activities(client, start, end, page_size=page_size)
         stopped = pages.error_code is not None
         if pages.error_code:
@@ -57,7 +59,7 @@ def sync_activities(client: Client, store: ActivityStore, *, days: int = 30,
                     counts["details_" + ("unavailable" if detail_status == "unavailable" else "errors")] += 1
                     issues["detail:" + (str(exc.status) if exc.status is not None else exc.code)] += 1
                     stopped = stop_after(exc)
-            category = classify(item, detail)
+            category = classify_with_rules(item, detail, rules)
             categories[category.category] += 1
             sources[category.source] += 1
             fit_status = "skipped"

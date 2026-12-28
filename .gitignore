@@ -23,3 +23,6 @@ access-token.lock
 
 # Windows download metadata (never track)
 *:Zone.Identifier
+
+# Local user-defined classification; may contain activity IDs.
+classification.json

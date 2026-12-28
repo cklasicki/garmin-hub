@@ -170,7 +170,8 @@ RUNNING = {"running", "track_running", "indoor_running", "virtual_running", "ult
 CROSS_FIT = {"crossfit", "cross_fit"}
 STRENGTH = {"strength_training", "strength"}
 HIIT = {"hiit", "high_intensity_interval_training"}
-GENERIC_TRAINING = {"fitness_equipment", "training", "cardio_training", "cardio", "other", "generic"}
+GENERIC_TRAINING = {"fitness_equipment", "training", "cardio_training", "cardio", "indoor_cardio", "other", "generic"}
+WALKING = {"walking", "indoor_walking", "casual_walking", "speed_walking"}
 _TREADMILL_NAME = re.compile(r"\b(treadmill|bieżni\w*|biezni\w*)\b", re.IGNORECASE)
 _CROSSFIT_NAME = re.compile(r"\bcross[\s_-]*fit\b", re.IGNORECASE)
 _RUN_NAME = re.compile(r"\b(run(?:ning)?|bieg\w*)\b", re.IGNORECASE)
@@ -187,7 +188,8 @@ def classify(summary: dict, detail: dict | None = None) -> Classification:
     outdoor = bool(keys & OUTDOOR)
     crossfit = bool(keys & CROSS_FIT)
     running = bool(keys & (RUNNING | TREADMILL | OUTDOOR))
-    if (treadmill and outdoor) or (crossfit and running):
+    walking = bool(keys & WALKING)
+    if (treadmill and outdoor) or (crossfit and running) or (walking and (running or crossfit)):
         return Classification("unknown", "conflicting_type")
     if treadmill:
         return Classification("running_treadmill", "explicit_type")
@@ -206,10 +208,14 @@ def classify(summary: dict, detail: dict | None = None) -> Classification:
         return Classification("crossfit", "activity_name")
     if has_treadmill_name and keys <= GENERIC_TRAINING and any(_RUN_NAME.search(name) for name in names):
         return Classification("running_treadmill", "activity_name")
+    if walking:
+        return Classification("walking", "explicit_type")
     if keys & STRENGTH:
         return Classification("strength_training", "explicit_type")
     if keys & HIIT:
         return Classification("hiit", "explicit_type")
+    if keys & {"indoor_cardio", "cardio_training", "cardio"}:
+        return Classification("cardio", "explicit_type")
     if keys:
         return Classification("other", "other_type")
     return Classification("unknown", "missing_type")
