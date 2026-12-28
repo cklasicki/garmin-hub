@@ -21,6 +21,7 @@ from .database import import_cache, database_status
 from .fit_analytics import import_fit, fit_status, fit_summary, fit_laps
 from .training_analytics import sync_zones, zone_profiles, historical_zones, compare_zones, weekly_report
 from .recovery import sync_recovery, recovery_status, recovery_daily, trend_report
+from .ai_export import export_chatgpt, validate_saved
 from .config import ConfigError, configure, load_key
 from .probe import run_probe
 from .private_files import PrivateFileError
@@ -142,9 +143,21 @@ def main(argv: list[str] | None = None) -> int:
         r = rcmd.add_parser(name)
         r.add_argument("--days", type=positive_days, default=7 if name == "daily" else 30)
         r.add_argument("--end-date", type=date.fromisoformat)
+    export = commands.add_parser("export", help="Prywatny eksport danych do ręcznego udostępnienia")
+    export.add_argument("--data-dir", type=Path, default=default_data_dir())
+    ex = export.add_subparsers(dest="export_command", required=True)
+    chatgpt = ex.add_parser("chatgpt", help="Utwórz lokalny training-context.json (bez sieci)")
+    chatgpt.add_argument("--days", type=positive_days, default=30)
+    chatgpt.add_argument("--end-date", type=date.fromisoformat)
+    ex.add_parser("validate", help="Sprawdź zapisany plik względem schematu")
     args = parser.parse_args(argv)
     logger = None
     try:
+        if args.command == "export":
+            store = ActivityStore(args.data_dir)
+            result = export_chatgpt(store,args.days,args.end_date) if args.export_command == "chatgpt" else validate_saved(store)
+            print(json.dumps(result,ensure_ascii=False,indent=2))
+            return 0
         if args.command == "recovery" and args.recovery_command != "sync":
             func = recovery_status if args.recovery_command == "status" else recovery_daily
             print(json.dumps(func(ActivityStore(args.data_dir), args.days, args.end_date),

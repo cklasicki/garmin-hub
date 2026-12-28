@@ -37,3 +37,7 @@ classification.json
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Private manual training context exports, never commit.
+exports/
+training-context.json

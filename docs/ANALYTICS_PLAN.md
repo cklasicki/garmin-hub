@@ -15,10 +15,10 @@ SQLite. Dane i sekrety nie opuszczają lokalnego magazynu bez decyzji użytkowni
 | ANA-07 | Metryki biegu i CrossFit | Czas aktywny/całkowity, dystans, tempo, tętno, kadencja i dynamika jeśli dostępne, jednostki zweryfikowane live | a2 – podstawowe pola; weryfikacja live oczekuje |
 | ANA-08 | Strefy tętna | Snapshot granic wg sportu/metody; nie przypisuj obecnych stref wstecz bez danych; przerwy i brak HR osobno | a3 – live: profile DEFAULT/RUNNING i raport tygodniowy; jednostki stref do porównania |
 | ANA-09 | Agregacja tygodniowa | Tydzień lokalny pon–niedz, oddzielne outdoor/bieżnia/CF, jawne braki i niekompletne okna | a3 – live: profile DEFAULT/RUNNING i raport tygodniowy; jednostki stref do porównania |
-| ANA-10 | Dane regeneracyjne (kontynuacja POC-13–16) | Dzienny HRV, sen, HR spoczynkowe, stres, Body Battery, VO2max jeśli dostępne; NULL i źródło; walidacja okresu | a4 – testy offline, live oczekuje |
-| ANA-11 | Trendy i obciążenia | 7/30 dni, liczba treningów, czas i dystans, Garmin load tylko gdy dostępny, jawna kompletność | a4 – testy offline, live oczekuje |
-| ANA-12 | Eksport AI | Wersjonowany JSON, walidacja, brak GPS, ID konta, nazw, kluczy; tylko ręczne udostępnienie | plan |
-| ANA-13 | Akceptacja wydania | Testy offline, WSL live, instrukcja aktualizacji i odtworzenia bazy | plan |
+| ANA-10 | Dane regeneracyjne (kontynuacja POC-13–16) | Dzienny HRV, sen, HR spoczynkowe, stres, Body Battery, VO2max jeśli dostępne; NULL i źródło; walidacja okresu | a4 – live: sześć źródeł dostępnych; sen częściowy, pojedyncze dni VO2max |
+| ANA-11 | Trendy i obciążenia | 7/30 dni, liczba treningów, czas i dystans, Garmin load tylko gdy dostępny, jawna kompletność | a4 – live: sześć źródeł dostępnych; sen częściowy, pojedyncze dni VO2max |
+| ANA-12 | Eksport AI | Wersjonowany JSON, walidacja, brak GPS, ID konta, nazw, kluczy; tylko ręczne udostępnienie | rc1 – testy offline, live oczekuje |
+| ANA-13 | Akceptacja wydania | Testy offline, WSL live, instrukcja aktualizacji i odtworzenia bazy | rc1 – testy offline, końcowa akceptacja WSL oczekuje |
 
 ## Alpha v0.2.0a1 – ograniczenia
 
@@ -63,3 +63,11 @@ Porównanie czasu raportowanych stref z FIT timer, bez przypisywania
 różnicy do Z1 ani odpoczynku. Trendy 7/30 opisowe, bez wyliczania
 Training Readiness. Akceptacja live: recovery sync --days 7, recovery
 status --days 7, następnie 30 dni i report trends.
+
+## rc1 – eksport AI
+
+Kontrakt v1: prywatny plik JSON, stała lista pól, walidacja przed zapisem
+i przy ponownym odczycie, brak sieci. Testy obejmują syntetyczny eksport,
+nieznane pola, puste dni, uprawnienia, symlinki, powtórzenie i wykluczenie ID,
+nazw, GPS oraz znaczników czasu. Ostateczne przyjęcie v0.2 po wygenerowaniu
+i świadomym przesłaniu pliku przez użytkownika oraz sprawdzeniu jego zakresu.

@@ -1,8 +1,38 @@
-# Garmin Training Data Hub v0.2.0a4 – Recovery & trends
+# Garmin Training Data Hub v0.2.0rc1 – ChatGPT context export
 
 Lokalny projekt integracji danych treningowych Garmin Connect.
 Stack: Python 3.12+, SQLite, WSL2. SQLite jest odtwarzalną projekcją lokalnego magazynu JSON/ZIP/FIT.
 Opcjonalny oficjalny Garmin FIT SDK dekoduje sesje, okrążenia, próbki i zdarzenia.
+
+## v0.2.0rc1 – eksport treningowy do ChatGPT
+
+```bash
+git pull --ff-only
+./garmin-hub --version
+./garmin-hub export chatgpt --days 30
+./garmin-hub export validate
+```
+
+Plik powstaje w prywatnym katalogu:
+`~/.local/share/garmin-training-data-hub/exports/training-context.json`
+(uprawnienia 600, katalog 700). Nie wymaga sieci ani ponownego pobrania FIT.
+Nie przesyłamy danych automatycznie. Po przejrzeniu pliku możesz go załączyć
+do własnej rozmowy ChatGPT. W WSL otwórz katalog przez:
+
+```bash
+explorer.exe "$(wslpath -w "$HOME/.local/share/garmin-training-data-hub/exports")"
+```
+
+Eksport zawiera daty, kategorie, metryki sesji/okrążeń, obciążenie i historyczne
+czasy stref, aktualny snapshot stref, dzienne dane regeneracyjne, tygodnie oraz
+trendy 7/30 dni ograniczone do wybranego okresu. Świadomie pomija oryginalne
+ID (zastępujemy lokalnymi referencjami a0001...), nazwy, lokalizacje, GPS,
+dokładne godziny aktywności, surowe próbki i sekrety. Nadal zawiera prywatne
+dane zdrowotne. Przed udostępnieniem sprawdź zakres; `--days 7` ogranicza
+eksport do tygodnia, `--end-date YYYY-MM-DD` umożliwia powtórzenie okresu.
+Polecenie zastępuje poprzedni plik atomowo. Nie jest to kopia bazy ani
+automatyczny feed do ChatGPT. Nie potrzebujesz nowych bibliotek ani migracji.
+Struktura kontraktu v1 opisana jest w [docs/AI_EXPORT.md](docs/AI_EXPORT.md).
 
 ## Aktualizacja z v0.2.0a3 – regeneracja i trendy
 
