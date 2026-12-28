@@ -121,7 +121,7 @@ def run_probe(client: Client, *, days: int = 30, include_fit: bool = False,
             return value
         except ApiError as exc:
             record({"name": name, "status": "error", "http": exc.status, "reason": exc.code})
-            if exc.status in (401, 429) or exc.code == "network_or_tls_error":
+            if exc.status in (401, 429) or exc.code in ("network_or_tls_error", "network_error", "tls_error"):
                 stopped = True
             return None
 
@@ -151,7 +151,7 @@ def run_probe(client: Client, *, days: int = 30, include_fit: bool = False,
             record({"name": "activity_file", "status": "error", "reason": "invalid_archive"})
         except ApiError as exc:
             record({"name": "activity_file", "status": "error", "http": exc.status, "reason": exc.code})
-            if exc.status in (401, 429) or exc.code == "network_or_tls_error":
+            if exc.status in (401, 429) or exc.code in ("network_or_tls_error", "network_error", "tls_error"):
                 stopped = True
 
     for name, path, params in [

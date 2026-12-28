@@ -1,140 +1,137 @@
-# Garmin Training Data Hub v0.1 – etap POC-01–POC-04
+# Garmin Training Data Hub v0.1.1 – POC-01–08
 
-Prywatny, lokalny projekt przygotowań do półmaratonu 19.06.2027, cel <1:55.
-Stack docelowy: Python 3.12+, SQLite, WSL2. Ta wersja to **diagnostyka API**, nie pełna synchronizacja.
+Lokalny projekt integracji danych treningowych Garmin Connect.
+Stack docelowy: Python 3.12+, SQLite, WSL2. Obecna wersja to klient REST
+i diagnostyka, nie pełna synchronizacja. Pierwsze wywołania API zostały zweryfikowane; zmiany POC-05–08 przetestowano
+lokalnie z symulowanym transportem.
 
-## 1. Przygotowanie WSL2
+## Aktualizacja w WSL2
 
-Rozpakuj ZIP w systemie plików WSL (np. w ~/projects), nie w repozytorium zdalnym ani w publicznym katalogu. Z terminala WSL:
+Rozpakuj ZIP do nowego katalogu w systemie plików WSL (np. pod ~/projects).
+Nie musisz konfigurować klucza ponownie. Poprzedni klucz pozostaje w katalogu
+użytkownika. Nie nadpisuj niezatwierdzonych lokalnych zmian w istniejącym repo.
 
 ```bash
 python3 --version
 cd ~/projects/garmin-training-data-hub
 chmod +x garmin-hub
-./garmin-hub --help
+./garmin-hub --version
 ```
 
-Wymagany jest Python 3.12 lub nowszy. Na Ubuntu 24.04 domyślny Python to 3.12.
-Jeśli go brakuje, w tej dystrybucji można użyć `sudo apt update && sudo apt install python3`.
-W innej dystrybucji sprawdź właściwy pakiet przed instalacją.
+Wymagany jest Python 3.12+. W tej wersji nie potrzebujesz bibliotek z PyPI.
+Opcjonalnie w aktywnym venv: `python3 -m pip install -e .`.
 
-W tej wersji nie potrzebujesz żadnych bibliotek z PyPI. Opcjonalnie można zainstalować projekt w aktywnym venv przez `python3 -m pip install -e .`, co udostępni polecenie `garmin-hub` bez ./.
+## POC-01: klucz API (tylko gdy nie został jeszcze ustawiony)
 
-## 2. POC-01: klucz API
-
-1. Otwórz https://connect.garmin.com/app/settings/personalApiToken w zwykłej przeglądarce.
-2. Zaloguj się na swoje konto, wybierz Create Key, zaakceptuj warunki, ustaw ważność.
+1. Otwórz https://connect.garmin.com/app/settings/personalApiToken.
+2. Zaloguj się, wybierz Create Key, zaakceptuj warunki, ustaw ważność.
 3. Zapisz klucz w menedżerze haseł. Garmin pokazuje go tylko raz.
-4. Uruchom:
+4. Uruchom `./garmin-hub configure` i wklej klucz do niewidocznego promptu.
 
-```bash
-./garmin-hub configure
-```
+Klucz zostaje lokalnie w ~/.config/garmin-training-data-hub/.env (600).
+Zmienna GARMIN_API_KEY, jeśli ustawiona, ma pierwszeństwo. Rotacja:
+`./garmin-hub configure --replace`. Usuń/revoke stary klucz w Garmin Connect.
+Nie udostępniaj klucza, tokena, pliku .env, cache ani danych FIT.
 
-Wklej klucz do niewidocznego promptu terminala. Nie wklejaj go do polecenia,
-chatu, pliku w repozytorium, logu ani zrzutu ekranu.
-
-Klucz zostaje lokalnie w ~/.config/garmin-training-data-hub/.env (uprawnienia 600).
-Zmienna środowiskowa GARMIN_API_KEY, jeśli ustawiona, ma pierwszeństwo.
-Rotacja: `./garmin-hub configure --replace`. Usuń/revoke stary klucz w Garmin Connect.
-Token pozostaje w pamięci procesu, nie jest zapisywany na dysku.
-
-## 3. POC-02: test konta
+## POC-02 i POC-06: autoryzacja i cache
 
 ```bash
 ./garmin-hub auth test
+./garmin-hub auth test
 ```
 
-Oczekiwany rezultat:
-- OK: Garmin zwrócił access token.
-- OK: Bearer token działa – activity_types HTTP 200.
+Pierwszy test powinien wskazać nową autoryzację (jeśli nie ma ważnego cache),
+drugi – cache lokalny. Oba powinny potwierdzić activity_types HTTP 200.
+Wymuszenie odnowienia: `./garmin-hub auth test --force-refresh`.
+Usunięcie tylko lokalnego tokena: `./garmin-hub auth clear-cache`
+(nie unieważnia tokena po stronie Garmin ani nie usuwa klucza API).
 
-Każde uruchomienie pobiera nowy token. Docelowy cache, automatyczne odnawianie
-i retry zostaną zaimplementowane w POC-05–08.
+Cache: ~/.cache/garmin-training-data-hub/access-token.json (600).
+Katalog 700, atomic write, blokada plikowa podczas wymiany tokena, odrzucanie
+symlinków i zbyt szerokich praw do plików. Powiązanie cache z odciskiem klucza
+i hostem, nie z plaintext klucza. Cache przechowuje token w postaci jawnej
+chronionej uprawnieniami systemu; nie jest to szyfrowany magazyn sekretów.
+Token automatycznie wymieniany 5 minut przed exp lub po 401 (jeden replay).
+JWT exp służy wyłącznie do planowania odnowienia; autentyczność weryfikuje Garmin.
 
-## 4. POC-03: sprawdzenie kontraktów rzeczywistych odpowiedzi
+## POC-03: diagnostyka rzeczywistych odpowiedzi
 
 ```bash
 ./garmin-hub probe --days 30 --include-fit
 ```
 
-To polecenie:
-- odpytuje historię z 30 dni (limit **5** rekordów; to próbka, nie pełne pobranie),
-- sprawdza szczegóły i powiązane workouty jednej znalezionej aktywności,
-- testuje pobranie jednego oryginalnego pliku ZIP/FIT bez ekstrakcji i zapisu,
-- sprawdza strefy tętna oraz próbkę do 7 dni HRV, VO2max, snu, Body Battery, stresu i podsumowań dziennych,
-- zapisuje wyłącznie nazwy pól, typy, liczebność na poziomie głównym i statusy endpointów.
+- historia z 30 dni, limit 5 rekordów (próbka, nie pełne pobranie),
+- szczegóły i powiązane workouty jednej znalezionej aktywności,
+- pobranie jednego oryginalnego pliku ZIP/FIT bez ekstrakcji i zapisu,
+- strefy tętna i do 7 dni HRV, VO2max, snu, Body Battery, stresu i podsumowań.
 
-Domyślny raport: reports/probe-report.json (0600).
-Nie zawiera wartości pomiarów, surowych danych, współrzędnych GPS, ID aktywności,
-kluczy, tokenów ani nazw plików FIT. Dynamiczne klucze w strukturze JSON są
-częściowo uogólniane; przejrzyj raport przed udostępnieniem, bo nietypowe nazwy
-pól mogą zawierać dane specyficzne dla konta. Nie udostępniaj plików .env ani FIT.
+Domyślny raport: reports/probe-report.json (600). Tylko nazwy i typy pól,
+liczebności na poziomie głównym i statusy endpointów. Przejrzyj go przed
+udostępnieniem – nietypowe nazwy pól mogą zawierać dane specyficzne dla konta.
+Na etapie POC-03 uzyskano 13/13 HTTP 200. Dokumentacja obserwacji:
+docs/API_CONTRACT.md. Nie udostępniaj plików .env, cache, FIT ani pełnych logów.
 
-Prześlij do projektu **tylko reports/probe-report.json**, abyśmy mogli
-potwierdzić POC-03 i dostosować model danych dla następnych zadań.
+## POC-05–07: klient REST i polityka błędów
 
-Bez testu pliku: `./garmin-hub probe --days 30`.
-HTTP 401, 429 lub błąd sieci zatrzymuje dalsze zapytania. Nie ma ponawiania
-automatycznego. HTTP 403/404 pojedynczego endpointu jest raportowany, a reszta
-diagnostyki jest kontynuowana. W razie pustej historii details/workouts/FIT będą
-pominięte. Status 'empty' oznacza brak danych, nie brak dostępu.
-Kod wyjścia 2 oznacza co najmniej jeden błąd endpointu; częściowy raport nadal
-jest zapisywany. Kod 1 oznacza błąd autoryzacji lub konfiguracji.
+| Zasada | Zachowanie |
+|---|---|
+| TLS | HTTPS, standardowa weryfikacja certyfikatu, brak przekierowań |
+| Timeout | 25 s na operacje sieciowe (nie globalny deadline) |
+| Limity | limit odpowiedzi 25 MiB, minimum 250 ms pomiędzy startami zapytań |
+| Retry | 3 próby łącznie dla 408, 429, 500, 502, 503, 504 oraz błędu sieci |
+| Backoff | wykładniczy, jitter do 1 s, opóźnienie backoff maks. 8 s |
+| Retry-After | sekundy lub HTTP-date; czeka co najmniej tyle, ile wskazuje serwer; przy >30 s kończy próbę bez ponawiania |
+| 401 | jedna wymiana tokena i ponowne GET; brak nieskończonej pętli |
+| 403/404 | bez ponawiania |
+| Błąd TLS | bez ponawiania |
 
-## 5. POC-04: repozytorium
+Diagnostyka zatrzymuje dalsze żądania po wyczerpaniu prób dla 429/401/błędu
+sieci/TLS; inne błędy zasobów raportuje i kontynuuje.
+Limit 250 ms to konserwatywne ustawienie klienta, a nie deklaracja limitu Garmin.
+Mechanizm ogranicza lokalny proces, nie jest rozproszonym rate limiterem.
+Kod wyjścia 2: błąd któregoś endpointu (raport częściowy zachowany).
+Kod 1: błąd autoryzacji lub konfiguracji.
 
-Archiwum zawiera gotowy szkielet repozytorium bez historii .git. Po rozpakowaniu:
+## POC-08: logi
+
+```bash
+tail -n 25 ~/.local/state/garmin-training-data-hub/client.log
+```
+
+Log 600, katalog 700; rotacja do 256 KiB i 2 kopii. Wpisy obejmują UTC,
+stały alias zasobu, metodę, kod HTTP, numer próby i czas retry.
+Nie logujemy URL-i z identyfikatorami, parametrów zapytań, nagłówków,
+tokenów, kluczy ani treści odpowiedzi. Cache i logi nie są w repozytorium.
+
+## Repozytorium i testy
+
+Archiwum zawiera pełny szkielet bez historii .git. Jeśli nie masz repozytorium:
 
 ```bash
 git init -b main
 git add .
 git status --short
-git commit -m "POC-01–04: Garmin Personal API diagnostics"
+git commit -m "POC-01-08: Garmin Personal API client"
 ```
 
-Sprawdź git status przed commitem. Ignorowane są m.in. .env, data/, reports/,
-pliki FIT i SQLite, cache Pythona oraz venv. Nie publikuj raportów ani danych.
-
-```
-garmin-training-data-hub/
-  garmin_hub/
-    __init__.py
-    __main__.py
-    api.py       # minimalny klient REST i wymiana klucza na token
-    config.py    # bezpieczna konfiguracja
-    probe.py     # diagnostyka schematów odpowiedzi
-    cli.py       # configure / auth test / probe
-  tests/test_poc.py
-  docs/STATUS.md
-  .env.example
-  .gitignore
-  garmin-hub
-  pyproject.toml
-  README.md
-```
-
-## 6. Testy
+Nie publikuj danych. Ignorowane są .env, data/, reports/, token cache,
+logi, FIT, SQLite, venv i cache Pythona.
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-Testy działają bez konta Garmin i sieci (mock transport).
-Opcjonalnie po instalacji pytest: `python3 -m pytest`.
+Wszystkie testy są offline. Opcjonalnie: `python3 -m pytest` po instalacji pytest.
 
 ## Granice tego etapu
 
-Bez prawdziwego klucza i dostępu do Twojego konta nie potwierdziliśmy żadnego
-rzeczywistego wywołania. Publiczna dokumentacja i oficjalny kod przykładowy
-potwierdzają ścieżki, nagłówki i podstawowe parametry; rzeczywiste odpowiedzi
-mogą zależeć od konta, urządzenia oraz bieżącej wersji API.
-SQLite, pełna paginacja 30 dni, zapisywanie FIT, synchronizacja przyrostowa,
-analityka, cache tokenów, retry i MCP są poza tym etapem.
+SQLite, pełna paginacja 30 dni, magazyn FIT, synchronizacja przyrostowa, analityka
+i MCP pozostają poza tym etapem. Nie wymuszamy 401/429 na prawdziwym API;
+te scenariusze sprawdzamy w testach z symulowanymi odpowiedziami.
 
 ## Dokumentacja źródłowa
 
 - https://developer.garmin.com/gc-developer-program/personal/personal-api/
 - https://developer.garmin.com/gc-developer-program/personal/personal-faq/
 - https://developer.garmin.com/gc-developer-program/personal/swagger-docs/
-- https://github.com/garmin/connect-personal-api-python (oficjalny klient referencyjny)
+- https://github.com/garmin/connect-personal-api-python

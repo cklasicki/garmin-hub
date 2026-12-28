@@ -13,6 +13,9 @@ from . import __version__
 from .api import ApiError, Client
 from .config import ConfigError, configure, load_key
 from .probe import run_probe
+from .private_files import PrivateFileError
+from .safe_logging import operational_logger
+from .token_cache import TokenCache
 
 
 def positive_days(value: str) -> int:
@@ -50,12 +53,16 @@ def main(argv: list[str] | None = None) -> int:
     config = commands.add_parser("configure", help="Bezpiecznie zapisz klucz w lokalnym katalogu użytkownika")
     config.add_argument("--replace", action="store_true", help="Zastąp poprzednio zapisany klucz")
     auth = commands.add_parser("auth", help="Autoryzacja")
-    auth.add_subparsers(dest="auth_command", required=True).add_parser("test", help="Sprawdź token i dostęp do API")
+    auth_commands = auth.add_subparsers(dest="auth_command", required=True)
+    auth_test = auth_commands.add_parser("test", help="Sprawdź token i dostęp do API")
+    auth_test.add_argument("--force-refresh", action="store_true", help="Wymuś pobranie nowego tokena")
+    auth_commands.add_parser("clear-cache", help="Usuń lokalny token bez usuwania klucza API")
     probe = commands.add_parser("probe", help="Sprawdź dostępne endpointy i schematy odpowiedzi")
     probe.add_argument("--days", type=positive_days, default=30)
     probe.add_argument("--include-fit", action="store_true", help="Sprawdź pobranie jednego oryginalnego pliku")
     probe.add_argument("--output", type=Path, default=Path("reports/probe-report.json"))
     args = parser.parse_args(argv)
+    logger = None
     try:
         if args.command == "configure":
             configure(replace=args.replace)
@@ -63,9 +70,17 @@ def main(argv: list[str] | None = None) -> int:
             if "GARMIN_API_KEY" in os.environ:
                 print("Uwaga: zmienna GARMIN_API_KEY ma pierwszeństwo przed zapisanym kluczem.")
             return 0
-        client = Client()
-        client.authenticate(load_key())
-        print("OK: Garmin zwrócił access token. Token pozostaje w pamięci procesu.")
+        cache = TokenCache()
+        if args.command == "auth" and args.auth_command == "clear-cache":
+            with cache.locked():
+                cache.clear()
+            print("OK: lokalny token usunięty. Klucz API pozostaje bez zmian.")
+            return 0
+        key = load_key()
+        logger = operational_logger()
+        client = Client(cache=cache, logger=logger)
+        source = client.authenticate(key, force_refresh=getattr(args, "force_refresh", False))
+        print("OK: aktywny access token (" + ("cache lokalny" if source == "cache" else "nowa autoryzacja") + ").")
         if args.command == "auth":
             status, value = client.get_json("/activity-service/activity/activityTypes/simple")
             if not isinstance(value, (list, dict)):
@@ -79,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Raport zawiera metadane pól i statusy, a nie wartości. Przejrzyj go przed udostępnieniem.")
         statuses = [item["status"] for item in report["endpoints"]]
         return 2 if any(s in ("error", "unexpected_format") for s in statuses) else 0
-    except ConfigError as exc:
+    except (ConfigError, PrivateFileError) as exc:
         print(f"BŁĄD KONFIGURACJI: {exc}", file=sys.stderr)
         return 1
     except ApiError as exc:
@@ -95,3 +110,8 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("\nPrzerwano.", file=sys.stderr)
         return 130
+    finally:
+        if logger is not None:
+            for handler in list(logger.handlers):
+                handler.close()
+                logger.removeHandler(handler)

@@ -1,4 +1,6 @@
 import io
+import base64
+import time
 import json
 import os
 import stat
@@ -9,15 +11,25 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-from garmin_hub.api import ApiError, Client, Response, TOKEN_PATH
+from garmin_hub.api import ApiError, Client, Response, TOKEN_PATH, RetryPolicy
 from garmin_hub.config import ConfigError, configure, load_key, validate_key
 from garmin_hub.cli import main, write_report
 from garmin_hub.probe import describe_download, find_activity_id, run_probe, shape
 
 
+def fake_jwt(exp=None, suffix="signature"):
+    payload = base64.urlsafe_b64encode(json.dumps({"exp": exp if exp is not None else time.time() + 3600}).encode()).decode().rstrip("=")
+    return "header." + payload + "." + suffix
+
+
+def test_client(**kwargs):
+    return Client(policy=RetryPolicy(max_attempts=1, min_interval=0), **kwargs)
+
+
 class FakeTransport:
     def __init__(self, fail_at=None, failure_status=429):
         self.calls = []
+        self.token = fake_jwt()
         self.fail_at = fail_at
         self.failure_status = failure_status
 
@@ -26,7 +38,7 @@ class FakeTransport:
         if self.fail_at and self.fail_at in path:
             return Response(self.failure_status, b"sensitive error response")
         if method == "POST":
-            return Response(200, b"fake.test.token")
+            return Response(200, self.token.encode())
         if "/search/activities" in path:
             return Response(200, b'[{"activityId":123456789,"activityName":"PRIVATE","averageHR":142}]')
         if "/download-service/" in path:
@@ -40,32 +52,32 @@ class FakeTransport:
 class ClientTests(unittest.TestCase):
     def test_auth_and_get(self):
         fake = FakeTransport()
-        client = Client(request=fake)
+        client = test_client(request=fake)
         client.authenticate("test-key")
         result = client.get_json("/test", params={"start": 0, "limit": 5})
         self.assertEqual(result[0], 200)
         self.assertEqual(fake.calls[0][:2], ("POST", TOKEN_PATH))
         self.assertEqual(fake.calls[0][2]["Authorization"], "ApiKey test-key")
-        self.assertEqual(fake.calls[1][2]["Authorization"], "Bearer fake.test.token")
+        self.assertEqual(fake.calls[1][2]["Authorization"], "Bearer " + fake.token)
         self.assertIn("start=0&limit=5", fake.calls[1][1])
 
     def test_invalid_token_safe_error(self):
-        c = Client(request=lambda *args: Response(200, b"secret not a token"))
+        c = test_client(request=lambda *args: Response(200, b"secret not a token"))
         with self.assertRaises(ApiError) as err:
             c.authenticate("key")
         self.assertEqual(err.exception.code, "unexpected_token_format")
         self.assertNotIn("secret", str(err.exception))
 
     def test_json_variant(self):
-        c = Client(request=lambda *args: Response(200, b'{"access_token":"fake.test.token"}'))
+        c = test_client(request=lambda *args: Response(200, json.dumps({"access_token": fake_jwt()}).encode()))
         c.authenticate("key")
 
     def test_no_get_without_token(self):
         with self.assertRaises(ApiError):
-            Client(request=FakeTransport()).get("/test")
+            test_client(request=FakeTransport()).get("/test")
 
     def test_http_error_does_not_expose_payload(self):
-        c = Client(request=lambda *args: Response(401, b"PRIVATE"))
+        c = test_client(request=lambda *args: Response(401, b"PRIVATE"))
         with self.assertRaises(ApiError) as ctx:
             c.authenticate("key")
         self.assertEqual(ctx.exception.status, 401)
@@ -123,7 +135,7 @@ class ProbeTests(unittest.TestCase):
 
     def test_complete_probe(self):
         fake = FakeTransport()
-        c = Client(request=fake)
+        c = test_client(request=fake)
         c.authenticate("secret")
         result = run_probe(c, today=date(2026, 12, 28), include_fit=True)
         self.assertEqual(len(result["endpoints"]), 13)
@@ -138,14 +150,14 @@ class ProbeTests(unittest.TestCase):
 
     def test_no_fit_by_default(self):
         fake = FakeTransport()
-        c = Client(request=fake)
+        c = test_client(request=fake)
         c.authenticate("secret")
         run_probe(c)
         self.assertFalse(any("/download-service/" in x[1] for x in fake.calls))
 
     def test_rate_limit_stops_further_calls(self):
         fake = FakeTransport(fail_at="/search/activities")
-        c = Client(request=fake)
+        c = test_client(request=fake)
         c.authenticate("secret")
         report = run_probe(c, include_fit=True)
         self.assertEqual(len(fake.calls), 3)
@@ -154,7 +166,7 @@ class ProbeTests(unittest.TestCase):
 
     def test_other_http_error_keeps_diagnostic_running(self):
         fake = FakeTransport(fail_at="/hrv-service/", failure_status=403)
-        c = Client(request=fake)
+        c = test_client(request=fake)
         c.authenticate("secret")
         report = run_probe(c)
         self.assertEqual(next(x for x in report["endpoints"] if x["name"] == "hrv_daily")["http"], 403)
@@ -170,8 +182,9 @@ class ProbeTests(unittest.TestCase):
     def test_cli_probe_writes_report(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "probe.json"
-            with patch("garmin_hub.cli.Client", return_value=Client(request=FakeTransport())), \
+            with patch("garmin_hub.cli.Client", return_value=test_client(request=FakeTransport())), \
                  patch("garmin_hub.cli.load_key", return_value="secret"), \
+                 patch("garmin_hub.cli.operational_logger", return_value=__import__("logging").Logger("test")), \
                  patch("sys.stdout", new=io.StringIO()):
                 code = main(["probe", "--include-fit", "--output", str(path)])
             self.assertEqual(code, 0)

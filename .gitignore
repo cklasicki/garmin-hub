@@ -14,3 +14,12 @@ data/
 *.sqlite
 *.sqlite3
 *.db
+
+# Defense in depth – runtime credentials/logs are outside the repository.
+access-token.json
+access-token.lock
+*.log
+*.log.*
+
+# Windows download metadata (never track)
+*:Zone.Identifier
