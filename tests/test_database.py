@@ -47,7 +47,7 @@ class DatabaseTests(unittest.TestCase):
         self.assertIsNone(row["moving_s"])
         self.assertEqual(row["start_utc"], "2026-01-01T06:00:00+00:00")
         self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
-        self.assertEqual(database_status(self.store)["schema_version"], 2)
+        self.assertEqual(database_status(self.store)["schema_version"], 3)
 
     def test_sync_retains_history_and_updates_same_id(self):
         earlier = END - timedelta(days=40)

@@ -121,13 +121,13 @@ class FitProjectionTests(unittest.TestCase):
     def test_v1_migration_preserves_rows(self):
         import_cache(self.store)
         with self.store.locked(), connection(self.store) as db, db:
-            for name in ("fit_sessions", "fit_laps", "fit_records", "fit_events", "fit_imports"):
+            for name in ("activity_hr_zones", "hr_zone_snapshots", "fit_sessions", "fit_laps", "fit_records", "fit_events", "fit_imports"):
                 db.execute("DROP TABLE " + name)
             db.execute("ALTER TABLE activities DROP COLUMN fit_cache_sha")
             db.execute("PRAGMA user_version=1")
         import_cache(self.store)
         with self.store.locked(), connection(self.store) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM activities").fetchone()[0], 1)
 
 

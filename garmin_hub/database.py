@@ -12,9 +12,10 @@ from .activity_store import ActivityStore, FitError, read_private, sha256, MAX_M
 from .classification import classify_with_rules, load_rules, read_local_record
 from .private_files import PrivateFileError, private_open
 from .fit_schema import MIGRATION_2
+from .analytics_schema import MIGRATION_3
 
 DB_NAME = "training.sqlite3"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Source fields are the observed REST summary contract. Unit assumptions
 # (Garmin distance in metres, durations in seconds) await live comparison.
@@ -80,6 +81,9 @@ def connection(store: ActivityStore, *, create: bool = True):
         if version == 1:
             db.executescript(MIGRATION_2)
             version = 2
+        if version == 2:
+            db.executescript(MIGRATION_3)
+            version = 3
         if version != SCHEMA_VERSION:
             raise PrivateFileError("Nieobsługiwana wersja schematu SQLite; baza nie została zmieniona.")
         yield db
@@ -110,8 +114,7 @@ def _text(value):
     return value if isinstance(value, str) else None
 
 
-def _row(store, aid, index_record, rules):
-    summary = read_local_record(store, aid, "summary.json")
+def _row(store, aid, index_record, rules, summary):
     detail = None
     detail_status = index_record.get("detail_status", "cached_unverified")
     if detail_status in ("ok", "cached_unverified"):
@@ -164,11 +167,14 @@ def import_locked(store: ActivityStore, snapshot: dict | None = None) -> dict:
                 invalid += 1
                 continue
             try:
-                row = _row(store, aid, latest.get(aid, {}), rules)
+                summary = read_local_record(store, aid, "summary.json")
+                row = _row(store, aid, latest.get(aid, {}), rules, summary)
             except (PrivateFileError, FitError):
                 invalid += 1
                 continue
             db.execute(sql, row)
+            db.execute("INSERT OR REPLACE INTO activity_hr_zones VALUES (?,?,?,?,?,?)",
+                       (aid, *(_number(summary.get(f"hrTimeInZone_{i}")) for i in range(1, 6))))
             # Never expose decoded values for a changed/invalid FIT cache.
             db.execute("DELETE FROM fit_imports WHERE activity_id=? AND cache_sha IS NOT ?", (aid, row[-1]))
             imported += 1

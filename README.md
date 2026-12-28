@@ -1,8 +1,57 @@
-# Garmin Training Data Hub v0.2.0a2 – FIT analytics alpha
+# Garmin Training Data Hub v0.2.0a3 – HR zones & weekly analytics
 
 Lokalny projekt integracji danych treningowych Garmin Connect.
 Stack: Python 3.12+, SQLite, WSL2. SQLite jest odtwarzalną projekcją lokalnego magazynu JSON/ZIP/FIT.
 Opcjonalny oficjalny Garmin FIT SDK dekoduje sesje, okrążenia, próbki i zdarzenia.
+
+## Aktualizacja z v0.2.0a2 – strefy tętna i tygodnie
+
+W aktywnym środowisku Python 3.12:
+
+```bash
+git pull --ff-only
+./garmin-hub db import
+./garmin-hub zones sync
+./garmin-hub zones list
+./garmin-hub zones history --limit 3
+./garmin-hub report weekly --weeks 4
+```
+
+Schemat 3 migruje automatycznie; zachowuje zdekodowane sesje i próbki.
+`db import` uzupełnia historyczne czasy stref z lokalnych podsumowań REST.
+Tylko `zones sync` wywołuje Garmin API (jedno zapytanie o aktualne strefy);
+reszta działa offline. Konfiguracje zachowywane są z czasem pobrania i sportem.
+Granice traktujemy jako bpm wg kontraktu i sprawdzamy live z Garmin Connect.
+Zapisane strefy historyczne to wartości Garmin `hrTimeInZone_1..5` (założenie:
+sekundy; porównanie live oczekuje), historyczne granice pozostają nieznane.
+
+Opcjonalne jawne porównanie przebiegu HR z **aktualnymi** progami:
+
+```bash
+./garmin-hub fit summary --limit 3
+./garmin-hub zones compare --id ID --sport RUNNING
+```
+
+Użyj ID z podsumowania i sportu z zones list. Nie ma cichego przypisywania
+stref biegania do CrossFitu ani obecnych granic do historycznych aktywności.
+Porównanie dotyczy jednej sesji FIT; wymaga zgodnych zdarzeń timer start/stop
+albo zgodności elapsed/timer i granic sesji bez zdarzeń. Czas przypisywany
+jest według poprzedniej próbki w odstępie maks. 10 sekund, tylko wewnątrz
+aktywnego okna. Przerwy, długie luki i brak HR są jawne; wynik podaje znany
+i nieznany czas oraz coverage_pct. Jest to oszacowanie, nie wynik Garmin.
+
+Raport tygodniowy grupuje po lokalnej dacie aktywności pon–niedz i rozróżnia
+bieganie, CrossFit, chodzenie i pozostałe kategorie. Czas i dystans pochodzą
+wyłącznie z jednej zdekodowanej sesji FIT na aktywność; brak/więcej niż jedna
+sesja jest oznaczony jako brak metryki, a nie zero. Training Load tylko z
+Garmin REST, bez zastępczych modeli. Raport oddziela znaną sumę, liczbę
+aktywności z pomiarem i brakami. Zmiana historycznych granic stref nie jest
+znana: sumy historycznych czasów według etykiety Z1–Z5 nie gwarantują wspólnych
+progów bpm. Oddzielnie podajemy pokrycie ostatnim kompletnym oknem synchronizacji.
+Nie oznacza ono, że każdy dzień bez danych jest dniem odpoczynku.
+Domyślnie raport kończy się dzisiaj wg Europe/Warsaw; opcjonalnie
+`--end-date YYYY-MM-DD`. Raport może obejmować niepełny bieżący tydzień.
+Żadne dane nie są wysyłane automatycznie.
 
 ## Aktualizacja FIT z v0.2.0a1 (WSL2)
 
@@ -288,8 +337,7 @@ Wszystkie testy są offline. Opcjonalnie: `python3 -m pytest` po instalacji pyte
 
 ## Granice tego etapu
 
-Pełne dane regeneracyjne, synchronizacja przyrostowa, analityka tygodniowa,
-wyliczenie stref tętna i MCP pozostają poza bieżącym wydaniem alpha. POC-09–12 wymagają akceptacji live. Nie wymuszamy 401/429 na prawdziwym API;
+Pełne dane regeneracyjne, synchronizacja przyrostowa, pełna analityka trendów i MCP pozostają poza bieżącym wydaniem alpha. POC-09–12 wymagają akceptacji live. Nie wymuszamy 401/429 na prawdziwym API;
 te scenariusze sprawdzamy w testach z symulowanymi odpowiedziami.
 
 ## Dokumentacja źródłowa

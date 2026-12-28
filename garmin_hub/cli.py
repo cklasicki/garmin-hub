@@ -9,6 +9,7 @@ import sys
 import sqlite3
 import tempfile
 from pathlib import Path
+from datetime import date
 
 from . import __version__
 from .api import ApiError, Client
@@ -18,6 +19,7 @@ from .activity_store import ActivityStore, default_data_dir
 from .sync import sync_activities
 from .database import import_cache, database_status
 from .fit_analytics import import_fit, fit_status, fit_summary, fit_laps
+from .training_analytics import sync_zones, zone_profiles, historical_zones, compare_zones, weekly_report
 from .config import ConfigError, configure, load_key
 from .probe import run_probe
 from .private_files import PrivateFileError
@@ -114,9 +116,43 @@ def main(argv: list[str] | None = None) -> int:
     fit_s.add_argument("--limit", type=int, default=10)
     fit_l = fit_commands.add_parser("laps", help="Okrążenia wybranej aktywności (prywatne dane)")
     fit_l.add_argument("--id", required=True)
+    zones = commands.add_parser("zones", help="Strefy tętna Garmin i porównania FIT")
+    zones.add_argument("--data-dir", type=Path, default=default_data_dir())
+    zcmd = zones.add_subparsers(dest="zone_command", required=True)
+    zcmd.add_parser("sync", help="Pobierz aktualne granice Garmin (jedno zapytanie API)")
+    zcmd.add_parser("list", help="Pokaż ostatnią zapisaną konfigurację")
+    zhist = zcmd.add_parser("history", help="Historyczne czasy Garmin wg aktywności")
+    zhist.add_argument("--limit", type=int, default=10)
+    zcompare = zcmd.add_parser("compare", help="Jawne porównanie FIT wg aktualnego snapshotu, nie historia")
+    zcompare.add_argument("--id", required=True)
+    zcompare.add_argument("--sport", required=True, help="Sport z zones list")
+    analytics = commands.add_parser("report", help="Raporty treningowe offline")
+    analytics.add_argument("--data-dir", type=Path, default=default_data_dir())
+    report_commands = analytics.add_subparsers(dest="report_command", required=True)
+    weekly = report_commands.add_parser("weekly", help="Tygodnie poniedziałek–niedziela")
+    weekly.add_argument("--weeks", type=int, default=4)
+    weekly.add_argument("--end-date", type=date.fromisoformat)
     args = parser.parse_args(argv)
     logger = None
     try:
+        if args.command == "report":
+            if not 1 <= args.weeks <= 52:
+                parser.error("--weeks musi należeć do zakresu 1–52")
+            print(json.dumps(weekly_report(ActivityStore(args.data_dir), args.weeks, args.end_date),
+                             ensure_ascii=False, indent=2, allow_nan=False))
+            return 0
+        if args.command == "zones" and args.zone_command != "sync":
+            store = ActivityStore(args.data_dir)
+            if args.zone_command == "list":
+                result = zone_profiles(store)
+            elif args.zone_command == "history":
+                if not 1 <= args.limit <= 1000:
+                    parser.error("--limit musi należeć do zakresu 1–1000")
+                result = historical_zones(store, args.limit)
+            else:
+                result = compare_zones(store, args.id, args.sport)
+            print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+            return 0
         if args.command == "fit":
             store = ActivityStore(args.data_dir)
             if args.fit_command == "import":
@@ -194,6 +230,9 @@ def main(argv: list[str] | None = None) -> int:
         client = Client(cache=cache, logger=logger)
         source = client.authenticate(key, force_refresh=getattr(args, "force_refresh", False))
         print("OK: aktywny access token (" + ("cache lokalny" if source == "cache" else "nowa autoryzacja") + ").")
+        if args.command == "zones":
+            print(json.dumps(sync_zones(client, ActivityStore(args.data_dir)), ensure_ascii=False, indent=2))
+            return 0
         if args.command == "auth":
             status, value = client.get_json("/activity-service/activity/activityTypes/simple")
             if not isinstance(value, (list, dict)):

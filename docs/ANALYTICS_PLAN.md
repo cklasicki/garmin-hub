@@ -10,11 +10,11 @@ SQLite. Dane i sekrety nie opuszczają lokalnego magazynu bez decyzji użytkowni
 | ANA-02 | Import istniejącego cache | Bez sieci; powtórzenie nie duplikuje; starsze aktywności zachowane; błędne rekordy raportowane | alpha – testy offline |
 | ANA-03 | Integracja sync i reclassify | Aktualizacja DB z tymi samymi regułami; błąd DB nie niszczy surowych danych; status DB osobno | alpha – testy offline |
 | ANA-04 | Weryfikacja live | Liczby kategorii zgodne z cache, porównanie pól REST z Garmin Connect, zero duplikatów | WSL: 13/13, 7 CF, 4 biegi, 2 spacery; jednostki REST nadal do porównania |
-| ANA-05 | FIT SDK i model sesji/lap/record/event | Dekodowanie legalnych syntetycznych fixture, kontrola CRC, brakujące pola NULL, parser wersjonowany | a2 – lokalne testy projekcji, SDK CI/live do weryfikacji |
+| ANA-05 | FIT SDK i model sesji/lap/record/event | Dekodowanie legalnych syntetycznych fixture, kontrola CRC, brakujące pola NULL, parser wersjonowany | a2 – lokalne testy projekcji, SDK CI i WSL: 13/13 bez błędów |
 | ANA-06 | Import FIT | Idempotentny po hash + wersja parsera, pliki wielosesyjne i błędy jawnie oznaczone, bez podwójnego liczenia | a2 – pojedynczy FIT, wiele sesji; wiele plików jawnie odrzucone |
 | ANA-07 | Metryki biegu i CrossFit | Czas aktywny/całkowity, dystans, tempo, tętno, kadencja i dynamika jeśli dostępne, jednostki zweryfikowane live | a2 – podstawowe pola; weryfikacja live oczekuje |
-| ANA-08 | Strefy tętna | Snapshot granic wg sportu/metody; nie przypisuj obecnych stref wstecz bez danych; przerwy i brak HR osobno | plan |
-| ANA-09 | Agregacja tygodniowa | Tydzień lokalny pon–niedz, oddzielne outdoor/bieżnia/CF, jawne braki i niekompletne okna | plan |
+| ANA-08 | Strefy tętna | Snapshot granic wg sportu/metody; nie przypisuj obecnych stref wstecz bez danych; przerwy i brak HR osobno | a3 – testy offline, live oczekuje |
+| ANA-09 | Agregacja tygodniowa | Tydzień lokalny pon–niedz, oddzielne outdoor/bieżnia/CF, jawne braki i niekompletne okna | a3 – testy offline, live oczekuje |
 | ANA-10 | Dane regeneracyjne (kontynuacja POC-13–16) | Dzienny HRV, sen, HR spoczynkowe, stres, Body Battery, VO2max jeśli dostępne; NULL i źródło; walidacja okresu | plan |
 | ANA-11 | Trendy i obciążenia | 7/30 dni, liczba treningów, czas i dystans, Garmin load tylko gdy dostępny, jawna kompletność | plan |
 | ANA-12 | Eksport AI | Wersjonowany JSON, walidacja, brak GPS, ID konta, nazw, kluczy; tylko ręczne udostępnienie | plan |
@@ -44,3 +44,13 @@ Nie ma automatycznej integracji z ChatGPT.
 Training Readiness i recovery time nie zostały potwierdzone w API; nie obiecujemy
 ich w tej wersji, nie tworzymy zastępczych wyników. Eksport danych osobistych
 będzie świadomą decyzją użytkownika, nie automatycznym wysyłaniem.
+
+## a3 – strefy i raport tygodniowy
+
+Migracja schematu 2 → 3 zachowuje FIT. Snapshoty bieżących stref są
+wersjonowane po dacie i sporcie; historia REST nie zna historycznych granic.
+Porównanie bieżących stref jest wyraźnie hipotetyczne, z pokryciem HR i
+przerwami. Tygodnie grupowane według dat lokalnych, FIT single-session jest
+źródłem timer/distance, Garmin REST źródłem Training Load i raportowanych
+czasów stref. Kryterium live: strefy zgodne z Connect, 13 aktywności zachowane,
+raport bez błędów i porównanie jednej aktywności ze znanymi wartościami.
