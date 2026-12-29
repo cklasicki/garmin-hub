@@ -2,17 +2,17 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import type { FormEvent } from 'react'
 import type { ReactNode } from 'react'
 import * as echarts from 'echarts/core'
-import { LineChart } from 'echarts/charts'
+import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import EChartsReactCore from 'echarts-for-react/lib/core'
 import { BrowserRouter, Link, NavLink, Route, Routes, useParams } from 'react-router-dom'
 import { api, categoryName, distance, duration, formatDate, number, preciseDistance, preciseDuration } from './api'
-import type { Activity, ActivityDetail, ActivityPage, Dashboard, Settings, SyncStatus, TrainingGoal } from './api'
+import type { Activity, ActivityDetail, ActivityPage, Dashboard, LoadReport, Settings, SyncStatus, TrainingGoal } from './api'
 import { Badge, Button, Card } from './components/ui'
 import './App.css'
 
-echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
+echarts.use([LineChart, BarChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 const PAGE_OPENED_AT = new Date()
 const TrainingPage = lazy(() => import('./TrainingPage'))
 
@@ -137,6 +137,108 @@ function DashboardPage() {
     <div className="freshness-line"><span className="status-pulse" />Źródło: lokalna baza SQLite <span>·</span> ostatni import {freshness?.last_import_utc ? new Date(freshness.last_import_utc).toLocaleString('pl-PL') : 'brak danych'} <span>·</span> sync: {freshness?.last_sync_status ?? 'brak danych'}</div>
   </>
 }
+const LOAD_GROUPS: [string, string][] = [['all', 'Wszystkie'], ['running', 'Bieg'], ['crossfit', 'CrossFit'], ['walking', 'Spacery'], ['other', 'Inne']]
+const RATIO_STATUS: Record<string, string> = {
+  ok: 'wyliczony',
+  incomplete_window: 'okno 28 dni nie jest w ostatniej kompletnej synchronizacji',
+  missing_training_load: 'część aktywności nie ma obciążenia Garmin',
+  no_load_in_chronic_window: 'brak zarejestrowanego obciążenia w 28 dniach',
+}
+const ratioText = (value: number | null) => value == null ? '—' : value.toFixed(2).replace('.', ',')
+const loadText = (value: number | null) => value == null ? '—' : number.format(Math.round(value))
+
+function LoadPage() {
+  const [weeks, setWeeks] = useState(12)
+  const [report, setReport] = useState<LoadReport | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let active = true
+    const timer = window.setTimeout(() => {
+      setLoading(true); setError(null)
+      api.load(weeks)
+        .then((result) => { if (active) setReport(result) })
+        .catch((reason: unknown) => { if (active) { setReport(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu obciążenia') } })
+        .finally(() => { if (active) setLoading(false) })
+    }, 0)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [weeks, attempt])
+  const retry = useCallback(() => setAttempt((value) => value + 1), [])
+  const weeklyChart = useMemo(() => {
+    const weeklyRows = report?.weekly ?? []
+    return {
+      animationDuration: 300,
+      tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+      grid: { top: 18, left: 48, right: 16, bottom: 30 },
+      xAxis: { type: 'category', data: weeklyRows.map((row) => row.week_start), axisLabel: { color: '#89958c', fontSize: 10, hideOverlap: true } },
+      yAxis: { type: 'value', name: 'load', axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+      series: [{
+        name: 'Obciążenie (znane wartości)', type: 'bar',
+        data: weeklyRows.map((row) => ({
+          value: row.groups.all.training_load.known_sum ?? 0,
+          itemStyle: { color: row.window_complete ? '#547e59' : '#c9d0ca' },
+        })),
+      }],
+    }
+  }, [report])
+  const ratioChart = useMemo(() => {
+    const days = report?.daily_rolling ?? []
+    return {
+      animationDuration: 300,
+      tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+      grid: { top: 18, left: 48, right: 16, bottom: 30 },
+      xAxis: { type: 'category', data: days.map((day) => day.date), axisLabel: { color: '#89958c', fontSize: 10, hideOverlap: true } },
+      yAxis: { type: 'value', name: 'iloraz', axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+      series: [{
+        name: 'Iloraz 7:28 (wszystkie)', type: 'line', connectNulls: false, showSymbol: false,
+        lineStyle: { width: 2, color: '#d3a764' }, itemStyle: { color: '#d3a764' },
+        data: days.map((day) => day.groups.all.ratio),
+      }],
+    }
+  }, [report])
+  return <>
+    <Header title="Obciążenie treningowe" subtitle="Okna 7 i 28 dni, tygodnie i iloraz 7:28. To opis danych, nie ocena ani zalecenie." action={
+      <label className="check-row">Tygodnie <select value={weeks} onChange={(event) => setWeeks(Number(event.target.value))} disabled={loading}>
+        <option value={4}>4</option><option value={12}>12</option><option value={26}>26</option><option value={52}>52</option>
+      </select></label>
+    } />
+    {error && <ErrorState error={error} retry={retry} />}
+    {loading && !report && <Card><p className="muted">Wczytuję obciążenie…</p></Card>}
+    {report && <>
+      <div className="metric-grid">
+        {LOAD_GROUPS.map(([key, label]) => {
+          const group = report.latest.groups[key]
+          const status = RATIO_STATUS[group.ratio_status] ?? group.ratio_status
+          return <MetricCard key={key} label={`Iloraz 7:28 · ${label}`} value={ratioText(group.ratio)}
+            note={group.ratio == null ? status : `7 dni: ${loadText(group.acute_7d.training_load.known_sum)} · 28 dni: ${loadText(group.chronic_28d.training_load.known_sum)}`}
+            icon="⌁" tone={key === 'all' ? 'dark' : undefined} />
+        })}
+      </div>
+      <div className="detail-grid">
+        <Card className="detail-chart-card">
+          <div className="panel-heading"><div><p className="eyebrow">TYGODNIE</p><h2>Obciążenie Garmin</h2></div><span className="muted small">szare = okno niekompletne</span></div>
+          {report.weekly.some((row) => row.groups.all.training_load.known_sum != null)
+            ? <EChartsReactCore echarts={echarts} option={weeklyChart} style={{ height: 250 }} notMerge />
+            : <EmptyState title="Brak obciążenia" text="W wybranym zakresie nie ma aktywności z wartością obciążenia." />}
+        </Card>
+        <Card className="detail-chart-card">
+          <div className="panel-heading"><div><p className="eyebrow">ILORAZ</p><h2>Iloraz 7:28 w czasie</h2></div><span className="muted small">puste = brak wyniku</span></div>
+          {report.daily_rolling.some((day) => day.groups.all.ratio != null)
+            ? <EChartsReactCore echarts={echarts} option={ratioChart} style={{ height: 250 }} notMerge />
+            : <EmptyState title="Brak ilorazu" text={RATIO_STATUS[report.latest.groups.all.ratio_status] ?? 'Brak kompletnych danych do wyliczenia.'} />}
+        </Card>
+        <Card className="fit-source-card">
+          <div className="panel-heading"><div><p className="eyebrow">JAK CZYTAĆ</p><h2>Definicje</h2></div></div>
+          <p className="data-note">{report.latest.groups.all.ratio_reading}</p>
+          {Object.entries(report.definitions).map(([key, text]) => <p className="data-note" key={key}><b>{key}:</b> {text}</p>)}
+          {report.unknown_local_date_activities > 0 && <p className="data-note">Aktywności bez daty lokalnej (poza wykresami): {report.unknown_local_date_activities}.</p>}
+        </Card>
+      </div>
+    </>}
+  </>
+}
+
 function MetricCard({ label, value, note, icon, tone }: { label: string; value: string; note: string; icon: string; tone?: 'dark' }) {
   return <Card className={`metric-card ${tone === 'dark' ? 'metric-primary' : ''}`}><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><span className="metric-note">{note}</span><span className="metric-icon" aria-hidden="true">{icon}</span></Card>
 }
@@ -299,7 +401,7 @@ function SettingsPage() {
 function SettingRow({ label, value, good }: { label: string; value: string; good?: boolean }) { return <div className="setting-row"><span>{label}</span><span className="setting-value"><i className={good ? 'setting-dot good' : 'setting-dot'} />{value}</span></div> }
 
 function AppLayout() {
-  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink><NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Plan treningowy</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><span className="mobile-actions"><NavLink to="/plan">Plan</NavLink><NavLink to="/settings">⚙</NavLink></span></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/plan" element={<Suspense fallback={<Header title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><Header title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub <b>v0.3</b></span><span>FastAPI · React · SQLite · lokalnie</span></footer></main></div>
+  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink><NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Plan treningowy</NavLink><NavLink to="/load" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Obciążenie</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><span className="mobile-actions"><NavLink to="/plan">Plan</NavLink><NavLink to="/settings">⚙</NavLink></span></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/load" element={<LoadPage />} /><Route path="/plan" element={<Suspense fallback={<Header title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><Header title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub <b>v0.3</b></span><span>FastAPI · React · SQLite · lokalnie</span></footer></main></div>
 }
 
 function App() { return <BrowserRouter><AppLayout /></BrowserRouter> }
