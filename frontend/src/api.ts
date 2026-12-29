@@ -29,7 +29,45 @@ export type Dashboard = {
   recent: Activity[]
   goal: { status: string; goal: TrainingGoal | null }
 }
-export type TrainingGoal = { goal_type: string; event_name: string; event_date: string; target_time_s: number; updated_utc: string }
+export type TrainingGoal = {
+  goal_id?: string; goal_type: string; event_name: string; event_date: string
+  distance_m?: number | null; target_time_s: number | null; priority?: number
+  status?: 'active' | 'archived'; is_primary?: boolean; updated_utc: string
+}
+export type GoalInput = Omit<TrainingGoal, 'goal_id' | 'updated_utc'>
+export type AthleteProfile = {
+  available_days: string[]; sessions_per_week: number | null; preferred_times: string[]
+  preferences: string[]; limitations: string[]; supplementary_sports: string[]
+}
+export type TrainingPlan = { plan_id: string; goal_id: string; title: string; status: 'draft' | 'active' | 'archived'; created_utc: string; updated_utc: string }
+export type TrainingCycle = {
+  cycle_id: string; plan_id: string; parent_id: string | null; cycle_type: 'macro' | 'phase' | 'meso' | 'micro'
+  title: string; start_date: string; end_date: string; sort_order: number; created_utc: string; updated_utc: string
+}
+export type WorkoutStep = {
+  type: 'warmup' | 'work' | 'recovery' | 'cooldown' | 'repeat'; name?: string
+  duration_s?: number; distance_m?: number; repeat_count?: number; steps?: WorkoutStep[]
+  target?: { type: 'hr' | 'pace' | 'power' | 'cadence'; unit: 'bpm' | 's_per_km' | 'w' | 'spm'; min: number; max: number | null }
+}
+export type PlannedWorkout = {
+  workout_id: string; plan_id: string; cycle_id: string | null; local_date: string
+  sport: 'running' | 'crossfit' | 'walking' | 'strength' | 'rest' | 'other'
+  name: string; notes: string; steps: WorkoutStep[]; status: 'planned' | 'skipped'
+  created_utc: string; updated_utc: string
+}
+export type CalendarEvent = {
+  id: string; kind: 'planned' | 'actual'; workout_id?: string; activity_id?: string
+  title: string; start: string; sport: string; status: string
+}
+export type TrainingMatch = {
+  workout_id: string; status: 'matched_manual' | 'matched_auto' | 'ambiguous' | 'unknown' | 'not_applicable'
+  activity: { activity_id: string; local_date: string; activity_name: string | null; category: string; fit_status: string } | null
+  candidates: Array<{ activity_id: string; local_date: string; activity_name: string | null; category: string; fit_status: string }>
+}
+export type TrainingFeedback = {
+  activity_id: string; local_date: string | null; rpe: number | null; mood: string | null
+  fatigue: number | null; pain: number | null; notes: string; updated_utc: string
+}
 export type ActivityPage = { items: Activity[]; total: number; page: number; page_size: number; categories: string[] }
 export type FitRecord = {
   seq: number; timestamp_utc: string | null; distance_m: number | null; speed_mps: number | null
@@ -80,6 +118,48 @@ export const api = {
     body: JSON.stringify({ days, include_export: includeExport }),
   }),
   settings: () => request<Settings>('/api/v1/settings'),
+  profile: () => request<{ configured: boolean; profile: AthleteProfile; updated_utc: string | null }>('/api/v1/profile'),
+  saveProfile: (profile: AthleteProfile) => request<{ configured: boolean; profile: AthleteProfile; updated_utc: string }>('/api/v1/profile', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(profile),
+  }),
+  goals: (includeArchived = false) => request<{ items: TrainingGoal[]; include_archived: boolean }>(`/api/v1/goals?include_archived=${includeArchived}`),
+  createGoal: (goal: GoalInput) => request<TrainingGoal>('/api/v1/goals', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(goal),
+  }),
+  updateGoal: (goalId: string, goal: GoalInput) => request<TrainingGoal>(`/api/v1/goals/${encodeURIComponent(goalId)}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(goal),
+  }),
+  archiveGoal: (goalId: string) => request<TrainingGoal>(`/api/v1/goals/${encodeURIComponent(goalId)}`, { method: 'DELETE' }),
+  setPrimaryGoal: (goalId: string) => request<TrainingGoal>(`/api/v1/goals/${encodeURIComponent(goalId)}/primary`, { method: 'POST' }),
+  plans: (goalId?: string) => request<TrainingPlan[]>(`/api/v1/plans${goalId ? `?goal_id=${encodeURIComponent(goalId)}` : ''}`),
+  createPlan: (payload: { goal_id: string; title: string; status: TrainingPlan['status'] }) => request<TrainingPlan>('/api/v1/plans', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }),
+  cycles: (planId: string) => request<TrainingCycle[]>(`/api/v1/plans/${encodeURIComponent(planId)}/cycles`),
+  createCycle: (planId: string, payload: Omit<TrainingCycle, 'cycle_id' | 'plan_id' | 'created_utc' | 'updated_utc'>) => request<TrainingCycle>(`/api/v1/plans/${encodeURIComponent(planId)}/cycles`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }),
+  updateCycle: (cycleId: string, payload: Omit<TrainingCycle, 'cycle_id' | 'plan_id' | 'created_utc' | 'updated_utc'>) => request<TrainingCycle>(`/api/v1/cycles/${encodeURIComponent(cycleId)}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }),
+  workouts: (start: string, end: string, planId?: string) => request<PlannedWorkout[]>(`/api/v1/workouts?start_date=${start}&end_date=${end}${planId ? `&plan_id=${encodeURIComponent(planId)}` : ''}`),
+  createWorkout: (payload: Omit<PlannedWorkout, 'workout_id' | 'created_utc' | 'updated_utc'>) => request<PlannedWorkout>('/api/v1/workouts', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }),
+  updateWorkout: (workoutId: string, payload: Omit<PlannedWorkout, 'workout_id' | 'created_utc' | 'updated_utc'>) => request<PlannedWorkout>(`/api/v1/workouts/${encodeURIComponent(workoutId)}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }),
+  deleteWorkout: (workoutId: string) => request<void>(`/api/v1/workouts/${encodeURIComponent(workoutId)}`, { method: 'DELETE' }),
+  calendar: (start: string, end: string) => request<{ events: CalendarEvent[]; matches: { items: TrainingMatch[]; summary: Record<string, number> } }>(`/api/v1/calendar?start_date=${start}&end_date=${end}`),
+  matchWorkout: (workoutId: string, activityId: string) => request<{ status: string; workout_id: string; activity_id: string }>(`/api/v1/matches/${encodeURIComponent(workoutId)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ activity_id: activityId }),
+  }),
+  clearWorkoutMatch: (workoutId: string) => request<void>(`/api/v1/matches/${encodeURIComponent(workoutId)}`, { method: 'DELETE' }),
+  feedback: (activityId: string) => request<{ activity_id: string; feedback: TrainingFeedback | null }>(`/api/v1/activities/${encodeURIComponent(activityId)}/feedback`),
+  saveFeedback: (activityId: string, payload: Omit<TrainingFeedback, 'activity_id' | 'local_date' | 'updated_utc'>) => request<TrainingFeedback>(`/api/v1/activities/${encodeURIComponent(activityId)}/feedback`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }),
+  deleteFeedback: (activityId: string) => request<void>(`/api/v1/activities/${encodeURIComponent(activityId)}/feedback`, { method: 'DELETE' }),
   saveGoal: (goal: Omit<TrainingGoal, 'updated_utc'>) => request<{ status: string; goal: TrainingGoal }>('/api/v1/goal', {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(goal),
   }),

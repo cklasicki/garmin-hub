@@ -83,8 +83,32 @@ przy otwarciu widoku. Synchronizację rozpoczyna wyłącznie `POST /api/v1/sync`
 - `GET /api/v1/settings` pokazuje tylko stan konfiguracji; klucz Garmin nigdy
   nie trafia do odpowiedzi.
 - `GET/PUT/DELETE /api/v1/goal` obsługuje rodzaj wydarzenia, nazwę, datę i
-  czas docelowy. Ustawienie trafia do prywatnego `training-goal.json` z prawami
-  `600`; osobiste dane nie są zaszyte w kodzie ani repozytorium.
+  czas docelowy jako zgodny wstecz interfejs do celu głównego.
+- `GET/PUT /api/v1/profile` zapisuje lokalną dostępność, preferowane pory,
+  preferencje, ograniczenia i sporty uzupełniające.
+- `GET/POST /api/v1/goals`, `PUT/DELETE /api/v1/goals/{id}` oraz
+  `POST /api/v1/goals/{id}/primary` obsługują wiele celów, priorytet, dystans,
+  czas docelowy, wybór celu głównego i archiwizację. Starszy `/goal` pozostaje
+  zgodny wstecz; dotychczasowy cel jest importowany do nowych tabel przy
+  pierwszym odczycie.
+- `/api/v1/plans`, `/api/v1/plans/{id}/cycles` i `/api/v1/cycles/{id}` zapisują
+  plany powiązane z celem oraz hierarchię makrocykl–faza–mezocykl–mikrocykl.
+  Daty cyklu podrzędnego muszą mieścić się w cyklu nadrzędnym.
+- `/api/v1/workouts` tworzy, edytuje, listuje i usuwa lokalne sesje biegania,
+  CrossFitu, marszu, siłowe i odpoczynku. Kroki są walidowanym JSON-em z czasem
+  albo dystansem, celem i jednostką oraz powtórzeniami. Dane nie są wysyłane do
+  Garmin Connect.
+- `GET /api/v1/calendar` zwraca plan i aktywności rzeczywiste. Dopasowanie
+  automatyczne wymaga zgodności sportu i daty w tolerancji jednego dnia; wynik
+  niejednoznaczny wymaga ręcznego wskazania przez `/api/v1/matches/{workout_id}`.
+  Ręczne powiązanie można usunąć przez DELETE.
+- `GET/PUT/DELETE /api/v1/activities/{id}/feedback` przechowuje RPE,
+  samopoczucie, zmęczenie, ból i notatkę pod lokalnym ID aktywności. Dzięki temu
+  aktywności z jednego dnia zachowują oddzielne wpisy.
+
+Profil, cele, plany, periodyzacja, treningi, dopasowania i feedback są w
+SQLite (schemat v5), więc pozostają po restarcie i kopii zapasowej. Widoki nie
+wykonują automatycznej synchronizacji Garmin.
 
 Wersja lokalna akceptuje hosty loopback i odrzuca modyfikujące żądania z obcego
 Origin. Nie konfiguruje CORS. Launcher `./garmin-hub serve` wiąże tylko

@@ -24,7 +24,13 @@ from .training_analytics import (
     weekly_report,
     zone_profiles,
 )
-from .training_goal import clear_goal, get_goal, set_goal
+from .training_planning import (
+    active_goal, archive_goal, calendar_data, clear_active_goal, clear_manual_match,
+    create_cycle, create_goal, create_plan, delete_feedback, delete_workout,
+    get_feedback, get_profile, list_cycles, list_goals, list_plans, list_workouts,
+    manual_match, save_feedback, save_profile, save_workout, set_active_goal,
+    update_cycle, update_goal,
+)
 
 
 class HubServices:
@@ -123,12 +129,76 @@ class HubServices:
         return activity_detail(self.store, activity_id)
 
     def training_goal(self) -> dict:
-        return get_goal(self.store)
+        return active_goal(self.store)
 
     def set_training_goal(self, *, goal_type: str, event_name: str,
                           event_date: date, target_time_s: int) -> dict:
-        return set_goal(self.store, goal_type=goal_type, event_name=event_name,
-                        event_date=event_date, target_time_s=target_time_s)
+        return set_active_goal(self.store, goal_type=goal_type, event_name=event_name,
+                               event_date=event_date, target_time_s=target_time_s)
 
     def clear_training_goal(self) -> dict:
-        return clear_goal(self.store)
+        return clear_active_goal(self.store)
+
+    def athlete_profile(self) -> dict:
+        return get_profile(self.store)
+
+    def save_athlete_profile(self, profile: dict) -> dict:
+        return save_profile(self.store, profile)
+
+    def training_goals(self, *, include_archived: bool = False) -> dict:
+        return list_goals(self.store, include_archived=include_archived)
+
+    def create_training_goal(self, **payload) -> dict:
+        return create_goal(self.store, **payload)
+
+    def update_training_goal(self, goal_id: str, **payload) -> dict:
+        return update_goal(self.store, goal_id, **payload)
+
+    def archive_training_goal(self, goal_id: str) -> dict:
+        return archive_goal(self.store, goal_id)
+
+    def training_plans(self, *, goal_id: str | None = None) -> list[dict]:
+        return list_plans(self.store, goal_id=goal_id)
+
+    def create_training_plan(self, **payload) -> dict:
+        return create_plan(self.store, **payload)
+
+    def training_cycles(self, *, plan_id: str) -> list[dict]:
+        return list_cycles(self.store, plan_id=plan_id)
+
+    def create_training_cycle(self, **payload) -> dict:
+        return create_cycle(self.store, **payload)
+
+    def update_training_cycle(self, cycle_id: str, **payload) -> dict:
+        return update_cycle(self.store, cycle_id, **payload)
+
+    def planned_workouts(self, *, start_date: date, end_date: date,
+                         plan_id: str | None = None) -> list[dict]:
+        return list_workouts(self.store, start_date=start_date, end_date=end_date, plan_id=plan_id)
+
+    def save_planned_workout(self, **payload) -> dict:
+        return save_workout(self.store, **payload)
+
+    def update_planned_workout(self, workout_id: str, **payload) -> dict:
+        return save_workout(self.store, workout_id=workout_id, require_existing=True, **payload)
+
+    def delete_planned_workout(self, workout_id: str) -> None:
+        delete_workout(self.store, workout_id)
+
+    def calendar(self, start_date: date, end_date: date) -> dict:
+        return calendar_data(self.store, start_date, end_date)
+
+    def match_workout(self, workout_id: str, activity_id: str) -> dict:
+        return manual_match(self.store, workout_id, activity_id)
+
+    def clear_workout_match(self, workout_id: str) -> None:
+        clear_manual_match(self.store, workout_id)
+
+    def activity_feedback(self, activity_id: str) -> dict:
+        return get_feedback(self.store, activity_id)
+
+    def save_activity_feedback(self, activity_id: str, **payload) -> dict:
+        return save_feedback(self.store, activity_id, **payload)
+
+    def delete_activity_feedback(self, activity_id: str) -> None:
+        delete_feedback(self.store, activity_id)

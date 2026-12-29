@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { ReactNode } from 'react'
 import * as echarts from 'echarts/core'
@@ -14,6 +14,7 @@ import './App.css'
 
 echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 const PAGE_OPENED_AT = new Date()
+const TrainingPage = lazy(() => import('./TrainingPage'))
 
 function localDate(date: Date) {
   const y = date.getFullYear()
@@ -142,7 +143,7 @@ function GoalPanel({ goal, onSaved }: { goal: TrainingGoal | null; onSaved: () =
   const [goalType, setGoalType] = useState(goal?.goal_type ?? 'half_marathon')
   const [eventName, setEventName] = useState(goal?.event_name ?? '')
   const [eventDate, setEventDate] = useState(goal?.event_date ?? '')
-  const [targetMinutes, setTargetMinutes] = useState(goal ? String(Math.round(goal.target_time_s / 60)) : '')
+  const [targetMinutes, setTargetMinutes] = useState(goal?.target_time_s ? String(Math.round(goal.target_time_s / 60)) : '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -240,7 +241,51 @@ function ActivityDetailPage() {
     <div className="metric-grid detail-metrics"><MetricCard label="Dystans" value={session ? preciseDistance(session.distance_m) : '—'} note={session ? 'pojedyncza sesja FIT' : 'brak pojedynczej sesji'} icon="↗" tone="dark" /><MetricCard label="Czas aktywny" value={session ? preciseDuration(session.timer_s) : '—'} note={session ? 'czas timera FIT' : '—'} icon="◷" /><MetricCard label="Średnie tętno" value={session?.average_hr_bpm == null ? '—' : `${number.format(session.average_hr_bpm)} bpm`} note={session?.average_cadence_rpm == null ? (session?.max_hr_bpm == null ? 'brak maksimum' : `maks. ${number.format(session.max_hr_bpm)} bpm`) : `kadencja ${number.format(session.average_cadence_rpm)} rpm`} icon="♡" /><MetricCard label="Obciążenie Garmin" value={activity.training_load == null ? '—' : number.format(activity.training_load)} note="wartość z Garmin Connect" icon="⌁" /></div>
     {fitData.status !== 'decoded' && <Card className="fit-notice"><strong>Nie ma zdekodowanych danych FIT</strong><p>Status: {fitData.status}{fitData.reason ? ` · ${fitData.reason}` : ''}. Po synchronizacji lub imporcie FIT widok pokaże sesje, okrążenia i próbki.</p></Card>}
     {fitData.status === 'decoded' && <div className="detail-grid"><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">PLIK FIT</p><h2>Tętno w czasie</h2></div><Badge>{fitData.record_count.toLocaleString('pl-PL')} próbek</Badge></div>{records.some((item) => item.hr_bpm != null) ? <EChartsReactCore echarts={echarts} option={hrOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek tętna" text="Aktywność nie zawiera wartości HR w rekordach FIT." />}</Card><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">PRĘDKOŚĆ</p><h2>Tempo z FIT</h2></div></div>{records.some((item) => item.speed_mps != null) ? <EChartsReactCore echarts={echarts} option={speedOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek prędkości" text="Ten typ aktywności może nie zawierać prędkości." />}</Card><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">KADENCJA</p><h2>Rytm biegu</h2></div></div>{records.some((item) => item.cadence_rpm != null) ? <EChartsReactCore echarts={echarts} option={cadenceOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek kadencji" text="Ten plik FIT nie zawiera danych kadencji." />}</Card><Card className="laps-card"><div className="panel-heading"><div><p className="eyebrow">OKRĄŻENIA</p><h2>Podział sesji FIT</h2></div><span className="muted small">{fitData.sessions.length} sesje · {fitData.laps.length} okrążenia</span></div>{fitData.sessions.length > 1 && <div className="table-scroll"><table><thead><tr><th>Sesja</th><th>Sport</th><th>Czas</th><th>Dystans</th><th>Śr. HR</th></tr></thead><tbody>{fitData.sessions.map((item) => <tr key={item.seq}><td>{item.seq}</td><td>{item.sport || '—'}</td><td>{preciseDuration(item.timer_s)}</td><td>{preciseDistance(item.distance_m)}</td><td>{item.average_hr_bpm == null ? '—' : number.format(item.average_hr_bpm)}</td></tr>)}</tbody></table></div>}{fitData.laps.length ? <div className="table-scroll"><table><thead><tr><th>Okrążenie</th><th>Czas</th><th>Dystans</th><th>Śr. HR</th><th>Maks. HR</th></tr></thead><tbody>{fitData.laps.map((lap) => <tr key={lap.seq}><td>{lap.seq}</td><td>{preciseDuration(lap.timer_s)}</td><td>{preciseDistance(lap.distance_m)}</td><td>{lap.average_hr_bpm == null ? '—' : number.format(lap.average_hr_bpm)}</td><td>{lap.max_hr_bpm == null ? '—' : number.format(lap.max_hr_bpm)}</td></tr>)}</tbody></table></div> : <EmptyState title="Brak okrążeń FIT" text="Plik może zawierać tylko podsumowanie sesji." />}</Card><Card className="fit-source-card"><div className="panel-heading"><div><p className="eyebrow">JAKOŚĆ DANYCH</p><h2>Źródła i luki</h2></div></div><p className="data-note">Dekoder {fitData.decoder_version ?? '—'} · {fitData.sampled ? `wyświetlono próbkę co ${fitData.sample_stride} rekordów` : 'wszystkie rekordy'}.</p>{fitData.gaps_count ? <p className="data-note">Wykryto {fitData.gaps_count} przerw dłuższych niż 10 s. Wykresy nie łączą tych fragmentów.</p> : <p className="data-note">Nie wykryto przerw dłuższych niż 10 s.</p>}{fitData.garmin_reported_zones && <div className="zone-tags">{Object.entries(fitData.garmin_reported_zones).map(([key, value]) => <span key={key}>{key.replace('_s', '').toUpperCase()} <b>{value == null ? '—' : preciseDuration(value)}</b></span>)}</div>}</Card></div>}
+    <FeedbackPanel activityId={activity.activity_id} />
   </>
+}
+
+function FeedbackPanel({ activityId }: { activityId: string }) {
+  const [draft, setDraft] = useState({ rpe: '', mood: '', fatigue: '', pain: '', notes: '' })
+  const [hasSaved, setHasSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    let active = true
+    void api.feedback(activityId).then(({ feedback }) => {
+      if (!active || !feedback) return
+      setDraft({ rpe: feedback.rpe == null ? '' : String(feedback.rpe), mood: feedback.mood ?? '',
+        fatigue: feedback.fatigue == null ? '' : String(feedback.fatigue), pain: feedback.pain == null ? '' : String(feedback.pain), notes: feedback.notes })
+      setHasSaved(true)
+    }).catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Błąd odczytu feedbacku') })
+    return () => { active = false }
+  }, [activityId])
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setSaving(true); setError(null)
+    try {
+      await api.saveFeedback(activityId, { rpe: draft.rpe ? Number(draft.rpe) : null,
+        mood: draft.mood || null, fatigue: draft.fatigue ? Number(draft.fatigue) : null,
+        pain: draft.pain ? Number(draft.pain) : null, notes: draft.notes })
+      setHasSaved(true)
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Nie udało się zapisać feedbacku') }
+    finally { setSaving(false) }
+  }
+  async function clear() {
+    setSaving(true); setError(null)
+    try { await api.deleteFeedback(activityId); setDraft({ rpe: '', mood: '', fatigue: '', pain: '', notes: '' }); setHasSaved(false) }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Nie udało się usunąć feedbacku') }
+    finally { setSaving(false) }
+  }
+  return <Card className="feedback-card"><div className="panel-heading"><div><p className="eyebrow">WEB-019</p><h2>Jak odczuwasz ten trening?</h2></div><Badge tone={hasSaved ? 'green' : 'neutral'}>{hasSaved ? 'zapisano' : 'opcjonalnie'}</Badge></div>
+    <form className="feedback-form" onSubmit={(event) => void save(event)}>
+      <label>RPE (1–10)<input type="number" min="1" max="10" value={draft.rpe} onChange={(event) => setDraft({ ...draft, rpe: event.target.value })} /></label>
+      <label>Samopoczucie<select value={draft.mood} onChange={(event) => setDraft({ ...draft, mood: event.target.value })}><option value="">Brak oceny</option><option value="great">Bardzo dobre</option><option value="good">Dobre</option><option value="neutral">Neutralne</option><option value="tired">Zmęczony</option><option value="poor">Słabe</option></select></label>
+      <label>Zmęczenie (0–10)<input type="number" min="0" max="10" value={draft.fatigue} onChange={(event) => setDraft({ ...draft, fatigue: event.target.value })} /></label>
+      <label>Ból (0–10)<input type="number" min="0" max="10" value={draft.pain} onChange={(event) => setDraft({ ...draft, pain: event.target.value })} /></label>
+      <label className="feedback-notes">Notatki<textarea rows={2} maxLength={2000} value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} /></label>
+      <div className="planning-actions"><Button type="submit" disabled={saving}>{saving ? 'Zapisuję…' : hasSaved ? 'Zapisz zmiany' : 'Zapisz feedback'}</Button>{hasSaved && <Button type="button" variant="outline" disabled={saving} onClick={() => void clear()}>Usuń feedback</Button>}</div>
+    </form>{error && <p className="inline-error">{error}</p>}
+  </Card>
 }
 
 function SettingsPage() {
@@ -252,7 +297,7 @@ function SettingsPage() {
 function SettingRow({ label, value, good }: { label: string; value: string; good?: boolean }) { return <div className="setting-row"><span>{label}</span><span className="setting-value"><i className={good ? 'setting-dot good' : 'setting-dot'} />{value}</span></div> }
 
 function AppLayout() {
-  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><NavLink to="/settings">⚙</NavLink></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><Header title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub <b>v0.3</b></span><span>FastAPI · React · SQLite · lokalnie</span></footer></main></div>
+  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink><NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Plan treningowy</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><span className="mobile-actions"><NavLink to="/plan">Plan</NavLink><NavLink to="/settings">⚙</NavLink></span></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/plan" element={<Suspense fallback={<Header title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><Header title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub <b>v0.3</b></span><span>FastAPI · React · SQLite · lokalnie</span></footer></main></div>
 }
 
 function App() { return <BrowserRouter><AppLayout /></BrowserRouter> }

@@ -6,7 +6,6 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
-import stat
 
 import httpx
 
@@ -77,16 +76,16 @@ class DashboardApiTests(unittest.TestCase):
         self.assertEqual(payload["freshness"]["last_sync_status"], "complete")
         self.assertEqual(payload["goal"]["status"], "unconfigured")
 
-    def test_goal_is_persisted_privately_and_can_be_cleared(self):
+    def test_legacy_goal_endpoint_uses_private_sqlite_and_can_be_cleared(self):
         created = self.request("PUT", "/api/v1/goal", json={
             "goal_type": "10k", "event_name": "Synthetic race", "event_date": "2030-05-01",
             "target_time_s": 2700,
         })
         self.assertEqual(created.status_code, 200)
         self.assertEqual(created.json()["goal"]["target_time_s"], 2700)
-        goal_path = self.data_dir / "training-goal.json"
-        self.assertEqual(stat.S_IMODE(goal_path.stat().st_mode), 0o600)
         self.assertEqual(self.request("GET", "/api/v1/goal").json()["status"], "configured")
+        with connection(self.store) as db:
+            self.assertEqual(db.execute("SELECT target_time_s FROM training_goals WHERE is_primary=1").fetchone()[0], 2700)
         self.assertEqual(self.request("DELETE", "/api/v1/goal").json(), {"status": "unconfigured", "goal": None})
         invalid = self.request("PUT", "/api/v1/goal", json={
             "goal_type": "unknown", "event_name": "Goal", "event_date": "2030-05-01", "target_time_s": 1,
