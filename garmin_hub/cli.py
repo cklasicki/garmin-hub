@@ -150,6 +150,9 @@ def main(argv: list[str] | None = None) -> int:
     weekly.add_argument("--end-date", type=date.fromisoformat)
     trends = report_commands.add_parser("trends", help="Trendy 7/30 dni, bez modelu gotowości")
     trends.add_argument("--end-date", type=date.fromisoformat)
+    load = report_commands.add_parser("load", help="Obciążenie rolling 7/28 dni, tygodnie i iloraz 7:28 (opisowy)")
+    load.add_argument("--weeks", type=int, default=12)
+    load.add_argument("--end-date", type=date.fromisoformat)
     recovery = commands.add_parser("recovery", help="Dane regeneracyjne Garmin")
     recovery.add_argument("--data-dir", type=Path, default=default_data_dir())
     rcmd = recovery.add_subparsers(dest="recovery_command", required=True)
@@ -192,6 +195,10 @@ def main(argv: list[str] | None = None) -> int:
                              ensure_ascii=False, indent=2, allow_nan=False))
             return 0
         if args.command == "report":
+            if args.report_command == "load":
+                print(json.dumps(HubServices(ActivityStore(args.data_dir)).training_load(args.weeks, args.end_date),
+                                 ensure_ascii=False, indent=2))
+                return 0
             if args.report_command == "trends":
                 print(json.dumps(HubServices(ActivityStore(args.data_dir)).recovery_trends(args.end_date),
                                  ensure_ascii=False, indent=2, allow_nan=False))

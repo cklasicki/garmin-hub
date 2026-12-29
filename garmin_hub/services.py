@@ -14,6 +14,7 @@ from .dashboard_data import activity_detail, activity_page, dashboard_data
 from .ai_export import export_chatgpt, validate_saved
 from .database import database_status, import_cache
 from .fit_analytics import fit_laps, fit_status, fit_summary, import_fit
+from .load_analytics import load_report
 from .recovery import recovery_daily, recovery_status, trend_report
 from .recovery import sync_recovery
 from .sync import sync_activities
@@ -104,6 +105,9 @@ class HubServices:
 
     def recovery_trends(self, end: date | None = None) -> dict:
         return trend_report(self.store, end=end)
+
+    def training_load(self, weeks: int = 12, end: date | None = None) -> dict:
+        return load_report(self.store, weeks=weeks, end=end)
 
     def training_context(self, days: int = 30, end: date | None = None) -> dict:
         if not 1 <= days <= 30:
