@@ -33,7 +33,8 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8000:8080"
+      # Domyślnie 8000. Zmień przez HUB_PORT, gdy port jest zajęty (np. przez ./garmin-hub serve).
+      - "127.0.0.1:${HUB_PORT:-8000}:8080"
     networks:
       - hub
 

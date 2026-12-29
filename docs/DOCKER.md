@@ -33,6 +33,8 @@ docker compose ps
 ```
 
 Panel: `http://127.0.0.1:8000`. Dokumentacja API: `http://127.0.0.1:8000/api/docs`.
+Jeśli port 8000 jest zajęty (np. działa `./garmin-hub serve` albo `npm run dev`), wybierz inny:
+`HUB_PORT=8010 docker compose up --build -d`, a panel będzie pod `http://127.0.0.1:8010`.
 Kontener backendu startuje jako pierwszy i jest sprawdzany przez `/api/v1/health`;
 frontend startuje dopiero po jego poprawnym zdrowiu.
 
