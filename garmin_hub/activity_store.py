@@ -11,6 +11,7 @@ import re
 import stat
 import tempfile
 import threading
+import time
 import zipfile
 import zlib
 from contextlib import contextmanager
@@ -27,6 +28,9 @@ MAX_ARCHIVE_BYTES = 25 * 1024 * 1024
 FIT_NAME = re.compile(r"activity(?:-[0-9]{3})?\.fit\Z")
 
 _LOCK_STATE = threading.local()
+_PROCESS_LOCK = threading.Lock()
+# Ile czekać na blokadę (wspólną z synchronizacją) zanim odpowiemy błędem.
+LOCK_WAIT_S = 10.0
 
 
 class FitError(Exception):
@@ -159,15 +163,34 @@ class ActivityStore:
 
     @contextmanager
     def _with_file_lock(self):
-        fd = private_open(self.root / "sync.lock", os.O_CREAT | os.O_RDWR)
+        # Requests from one process (e.g. parallel panel GETs) queue on this in-process
+        # lock first, so they do not fail each other on the file lock below.
+        if getattr(_LOCK_STATE, "file_locked", False):
+            # Zagnieżdżone wejście w tym samym wątku: nie czekamy, od razu błąd.
+            raise PrivateFileError("Inna synchronizacja już działa.")
+        if not _PROCESS_LOCK.acquire(timeout=LOCK_WAIT_S):
+            raise PrivateFileError("Inna synchronizacja już działa.")
         try:
+            fd = private_open(self.root / "sync.lock", os.O_CREAT | os.O_RDWR)
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise PrivateFileError("Inna synchronizacja już działa.") from None
-            yield
+                deadline = time.monotonic() + LOCK_WAIT_S
+                while True:
+                    try:
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        if time.monotonic() >= deadline:
+                            raise PrivateFileError("Inna synchronizacja już działa.") from None
+                        time.sleep(0.2)
+                _LOCK_STATE.file_locked = True
+                try:
+                    yield
+                finally:
+                    _LOCK_STATE.file_locked = False
+            finally:
+                os.close(fd)
         finally:
-            os.close(fd)
+            _PROCESS_LOCK.release()
 
     def activity_dir(self, aid: str) -> Path:
         if activity_id(aid) != aid:
