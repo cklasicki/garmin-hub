@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -32,6 +32,64 @@ class GoalRequest(BaseModel):
     event_name: str = Field(min_length=1, max_length=80)
     event_date: date
     target_time_s: int = Field(ge=1, le=172800)
+
+
+class AthleteProfileRequest(BaseModel):
+    available_days: list[Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]] = Field(default_factory=list)
+    sessions_per_week: int | None = Field(default=None, ge=1, le=14)
+    preferred_times: list[str] = Field(default_factory=list)
+    preferences: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+    supplementary_sports: list[str] = Field(default_factory=list)
+
+
+class TrainingGoalRequest(BaseModel):
+    goal_type: Literal["half_marathon", "marathon", "10k", "5k", "other"]
+    event_name: str = Field(min_length=1, max_length=80)
+    event_date: date
+    distance_m: float | None = Field(default=None, ge=100, le=200000)
+    target_time_s: int | None = Field(default=None, ge=60, le=172800)
+    priority: int = Field(default=3, ge=1, le=5)
+    status: Literal["active", "archived"] = "active"
+    is_primary: bool = False
+
+
+class TrainingPlanRequest(BaseModel):
+    goal_id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=100)
+    status: Literal["draft", "active", "archived"] = "draft"
+
+
+class TrainingCycleRequest(BaseModel):
+    cycle_type: Literal["macro", "phase", "meso", "micro"]
+    title: str = Field(min_length=1, max_length=100)
+    start_date: date
+    end_date: date
+    parent_id: str | None = Field(default=None, max_length=64)
+    sort_order: int = Field(default=0, ge=-1000, le=1000)
+
+
+class PlannedWorkoutRequest(BaseModel):
+    plan_id: str = Field(min_length=1, max_length=64)
+    cycle_id: str | None = Field(default=None, max_length=64)
+    local_date: date
+    sport: Literal["running", "crossfit", "walking", "strength", "rest", "other"]
+    name: str = Field(min_length=1, max_length=100)
+    notes: str = Field(default="", max_length=2000)
+    steps: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+    status: Literal["planned", "skipped"] = "planned"
+
+
+class ManualMatchRequest(BaseModel):
+    activity_id: str = Field(min_length=1, max_length=64)
+
+
+class TrainingFeedbackRequest(BaseModel):
+    rpe: int | None = Field(default=None, ge=1, le=10)
+    mood: Literal["great", "good", "neutral", "tired", "poor"] | None = None
+    fatigue: int | None = Field(default=None, ge=0, le=10)
+    pain: int | None = Field(default=None, ge=0, le=10)
+    notes: str = Field(default="", max_length=2000)
 
 
 def _host_is_local(host: str | None) -> bool:
@@ -126,6 +184,162 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
     def delete_training_goal() -> dict:
         return services.clear_training_goal()
 
+    @app.get("/api/v1/profile", tags=["planning"])
+    def get_athlete_profile() -> dict:
+        return services.athlete_profile()
+
+    @app.put("/api/v1/profile", tags=["planning"])
+    def put_athlete_profile(payload: AthleteProfileRequest) -> dict:
+        try:
+            return services.save_athlete_profile(payload.model_dump())
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny profil treningowy.") from None
+
+    @app.get("/api/v1/goals", tags=["planning"])
+    def get_training_goals(include_archived: bool = False) -> dict:
+        return services.training_goals(include_archived=include_archived)
+
+    @app.post("/api/v1/goals", tags=["planning"], status_code=201)
+    def post_training_goal(payload: TrainingGoalRequest) -> dict:
+        try:
+            return services.create_training_goal(**payload.model_dump())
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny cel treningowy.") from None
+
+    @app.put("/api/v1/goals/{goal_id}", tags=["planning"])
+    def put_training_goal_by_id(goal_id: str, payload: TrainingGoalRequest) -> dict:
+        try:
+            return services.update_training_goal(goal_id, **payload.model_dump())
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Nie znaleziono celu treningowego.") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny cel treningowy.") from None
+
+    @app.delete("/api/v1/goals/{goal_id}", tags=["planning"])
+    def delete_training_goal_by_id(goal_id: str) -> dict:
+        try:
+            return services.archive_training_goal(goal_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Nie znaleziono celu treningowego.") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny identyfikator celu.") from None
+
+    @app.post("/api/v1/goals/{goal_id}/primary", tags=["planning"])
+    def make_primary_goal(goal_id: str) -> dict:
+        try:
+            items = services.training_goals(include_archived=True)["items"]
+            goal = next(item for item in items if item["goal_id"] == goal_id and item["status"] == "active")
+            return services.update_training_goal(goal_id, **{key: goal[key] for key in (
+                "goal_type", "event_name", "event_date", "distance_m", "target_time_s", "priority", "status")},
+                is_primary=True)
+        except (KeyError, StopIteration):
+            raise HTTPException(status_code=404, detail="Nie znaleziono aktywnego celu.") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny identyfikator celu.") from None
+
+    @app.get("/api/v1/plans", tags=["planning"])
+    def get_training_plans(goal_id: str | None = None) -> list[dict]:
+        try:
+            return services.training_plans(goal_id=goal_id)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny identyfikator celu.") from None
+
+    @app.post("/api/v1/plans", tags=["planning"], status_code=201)
+    def post_training_plan(payload: TrainingPlanRequest) -> dict:
+        try:
+            return services.create_training_plan(**payload.model_dump())
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Nie znaleziono celu treningowego.") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny plan treningowy.") from None
+
+    @app.get("/api/v1/plans/{plan_id}/cycles", tags=["planning"])
+    def get_training_cycles(plan_id: str) -> list[dict]:
+        try:
+            return services.training_cycles(plan_id=plan_id)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny identyfikator planu.") from None
+
+    @app.post("/api/v1/plans/{plan_id}/cycles", tags=["planning"], status_code=201)
+    def post_training_cycle(plan_id: str, payload: TrainingCycleRequest) -> dict:
+        try:
+            return services.create_training_cycle(plan_id=plan_id, **payload.model_dump())
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Nie znaleziono planu lub cyklu nadrzędnego.") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny zakres periodyzacji.") from None
+
+    @app.put("/api/v1/cycles/{cycle_id}", tags=["planning"])
+    def put_training_cycle(cycle_id: str, payload: TrainingCycleRequest) -> dict:
+        try:
+            return services.update_training_cycle(cycle_id, **payload.model_dump())
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Nie znaleziono cyklu treningowego.") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny zakres periodyzacji.") from None
+
+    @app.get("/api/v1/workouts", tags=["planning"])
+    def get_planned_workouts(start_date: date, end_date: date, plan_id: str | None = None) -> list[dict]:
+        try:
+            return services.planned_workouts(start_date=start_date, end_date=end_date, plan_id=plan_id)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny zakres treningów.") from None
+
+    @app.post("/api/v1/workouts", tags=["planning"], status_code=201)
+    def post_planned_workout(payload: PlannedWorkoutRequest) -> dict:
+        try:
+            return services.save_planned_workout(**payload.model_dump())
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Nie znaleziono planu lub cyklu.") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawna struktura treningu.") from None
+
+    @app.put("/api/v1/workouts/{workout_id}", tags=["planning"])
+    def put_planned_workout(workout_id: str, payload: PlannedWorkoutRequest) -> dict:
+        try:
+            return services.update_planned_workout(workout_id, **payload.model_dump())
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Nie znaleziono treningu, planu lub cyklu.") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawna struktura treningu.") from None
+
+    @app.delete("/api/v1/workouts/{workout_id}", tags=["planning"], status_code=204)
+    def delete_planned_workout(workout_id: str) -> None:
+        try:
+            services.delete_planned_workout(workout_id)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny identyfikator treningu.") from None
+
+    @app.get("/api/v1/calendar", tags=["planning"])
+    def training_calendar(start_date: date, end_date: date) -> dict:
+        try:
+            return services.calendar(start_date, end_date)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny zakres kalendarza.") from None
+
+    @app.get("/api/v1/matches", tags=["planning"])
+    def workout_matches(start_date: date, end_date: date) -> dict:
+        try:
+            return services.calendar(start_date, end_date)["matches"]
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny zakres dopasowania.") from None
+
+    @app.post("/api/v1/matches/{workout_id}", tags=["planning"])
+    def post_workout_match(workout_id: str, payload: ManualMatchRequest) -> dict:
+        try:
+            return services.match_workout(workout_id, payload.activity_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Nie znaleziono treningu lub aktywności.") from None
+        except ValueError:
+            raise HTTPException(status_code=409, detail="Aktywność jest już przypisana lub identyfikator jest niepoprawny.") from None
+
+    @app.delete("/api/v1/matches/{workout_id}", tags=["planning"], status_code=204)
+    def delete_workout_match(workout_id: str) -> None:
+        try:
+            services.clear_workout_match(workout_id)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny identyfikator treningu.") from None
+
     @app.get("/api/v1/dashboard", tags=["dashboard"])
     def dashboard(start_date: date | None = None, end_date: date | None = None) -> dict:
         end = end_date or today_local()
@@ -167,6 +381,31 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
             return services.activity_detail(activity_id)
         except KeyError:
             raise HTTPException(status_code=404, detail="Aktywność nie istnieje w lokalnej bazie.") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny identyfikator aktywności.") from None
+
+    @app.get("/api/v1/activities/{activity_id}/feedback", tags=["planning"])
+    def get_activity_feedback(activity_id: str) -> dict:
+        try:
+            return services.activity_feedback(activity_id)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Nie znaleziono aktywności.") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny identyfikator aktywności.") from None
+
+    @app.put("/api/v1/activities/{activity_id}/feedback", tags=["planning"])
+    def put_activity_feedback(activity_id: str, payload: TrainingFeedbackRequest) -> dict:
+        try:
+            return services.save_activity_feedback(activity_id, **payload.model_dump())
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Nie znaleziono aktywności.") from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Niepoprawny feedback treningowy.") from None
+
+    @app.delete("/api/v1/activities/{activity_id}/feedback", tags=["planning"], status_code=204)
+    def delete_activity_feedback(activity_id: str) -> None:
+        try:
+            services.delete_activity_feedback(activity_id)
         except ValueError:
             raise HTTPException(status_code=422, detail="Niepoprawny identyfikator aktywności.") from None
 

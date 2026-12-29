@@ -58,7 +58,19 @@ adresu wyświetlonego przez Vite. Serwer odrzuca hosty spoza localhost oraz
   regenerację i aktualny snapshot stref. Eksport kontekstu jest opcjonalny.
 - `GET /api/v1/settings` pokazuje stan konfiguracji bez ujawniania klucza.
 - `GET/PUT/DELETE /api/v1/goal` odczytuje i zmienia cel wydarzenia. Cel jest
-  przechowywany lokalnie w pliku z uprawnieniami `600` obok bazy.
+  zgodnym wstecz interfejsem do celu głównego przechowywanego w SQLite.
+- `/api/v1/profile`, `/api/v1/goals`, `/api/v1/plans`, `/api/v1/workouts` i
+  `/api/v1/calendar` obsługują lokalny profil zawodnika, wiele celów,
+  periodyzację i ustrukturyzowany plan sesji. Możesz planować bieganie,
+  CrossFit, marsz, trening siłowy i odpoczynek.
+- `GET/PUT/DELETE /api/v1/activities/{id}/feedback` zapisuje odczucie treningu
+  osobno dla każdej aktywności. `/api/v1/matches` pokazuje dopasowanie planu do
+  aktywności; niejednoznaczne wpisy trzeba połączyć ręcznie.
+
+Nowe dane planowania są przechowywane w SQLite v5. Stary endpoint `/goal` nadal
+działa, a zapisany wcześniej cel zostaje zaimportowany do listy celów. Planowane
+treningi pozostają lokalne — integracja wysyłająca je do Garmin Connect nie jest
+dostępna w tym wydaniu.
 
 Dashboard czyta istniejącą bazę SQLite. Brak lub wiele sesji FIT pozostaje
 jawne i nie jest sumowane do jednej metryki. `NULL` nie jest prezentowany jako

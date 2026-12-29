@@ -6,13 +6,16 @@ Opcjonalny oficjalny Garmin FIT SDK dekoduje sesje, okrążenia, próbki i zdarz
 
 ## Wersja v0.2.0 i panel v0.3
 
-v0.2.0 stabilizuje dotychczasowe CLI, eksport i schemat SQLite v4. Po
+v0.2.0 stabilizuje dotychczasowe CLI, eksport i schemat SQLite. Sprint 2 v0.3
+rozszerza bazę do schematu v5 o profil zawodnika, wiele celów, plany,
+periodyzację, treningi ustrukturyzowane, feedback i dopasowanie do aktywności. Po
 opublikowaniu wydania aktualizacja będzie dostępna przez `git pull --ff-only`;
 nie wymaga ponownego pobrania aktywności. Ten branch przygotowuje wersję do
 wydania razem z fundamentem panelu v0.3.
 
 Panel v0.3 zawiera lokalny dashboard, przeglądarkę aktywności, szczegóły FIT
-oraz ręczną synchronizację. API i UI działają na loopback; dane nie są
+oraz ręczną synchronizację. Dodaje też stronę planu treningowego z profilem,
+celami, kalendarzem, periodyzacją i informacją zwrotną po aktywności. API i UI działają na loopback; dane nie są
 automatycznie wysyłane do zewnętrznych usług. Do jednorazowego zbudowania
 panelu potrzebujesz dodatku `web` i Node 24 LTS:
 
