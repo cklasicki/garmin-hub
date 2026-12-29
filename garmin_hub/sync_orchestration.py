@@ -12,6 +12,7 @@ from .api import ApiError, Client
 from .config import ConfigError, load_key
 from .private_files import PrivateFileError
 from .safe_logging import operational_logger
+from .sync import MAX_ACTIVITY_SYNC_DAYS
 from .token_cache import TokenCache
 
 
@@ -43,7 +44,7 @@ class SyncOrchestrator:
             return deepcopy(self._state)
 
     def start(self, *, days: int = 30, include_export: bool = False) -> dict:
-        if not 1 <= days <= 30:
+        if not 1 <= days <= MAX_ACTIVITY_SYNC_DAYS:
             raise ValueError("invalid_sync_days")
         with self._mutex:
             if self._state["status"] == "running":

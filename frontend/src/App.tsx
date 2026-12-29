@@ -52,6 +52,7 @@ function SyncPanel({ onFinished }: { onFinished: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [includeExport, setIncludeExport] = useState(false)
+  const [syncDays, setSyncDays] = useState(30)
   const refresh = useCallback(async () => {
     try { setSync(await api.syncStatus()) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Błąd połączenia') }
   }, [])
@@ -68,7 +69,7 @@ function SyncPanel({ onFinished }: { onFinished: () => void }) {
   useEffect(() => { if (finished) onFinished() }, [finished, onFinished])
   async function start() {
     setStarting(true); setError(null)
-    try { setSync(await api.startSync(30, includeExport)) }
+    try { setSync(await api.startSync(syncDays, includeExport)) }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Synchronizacja nie wystartowała') }
     finally { setStarting(false) }
   }
@@ -78,6 +79,7 @@ function SyncPanel({ onFinished }: { onFinished: () => void }) {
   return <Card className="sync-card">
     <div className="panel-heading"><div><p className="eyebrow">RĘCZNA SYNCHRONIZACJA</p><h2>Odśwież Garmin Connect</h2></div><Badge tone={running ? 'blue' : sync?.status === 'complete' ? 'green' : sync?.status === 'partial' || sync?.status === 'error' ? 'amber' : 'neutral'}>{running ? 'w toku' : sync?.status === 'idle' ? 'gotowe' : sync?.status ?? '…'}</Badge></div>
     <p className="muted sync-copy">Pobiera do 30 dni aktywności, FIT, danych regeneracji i aktualnych stref tętna.</p>
+    <label className="check-row">Zakres historii <select value={syncDays} onChange={(event) => setSyncDays(Number(event.target.value))} disabled={running}><option value={7}>7 dni</option><option value={30}>30 dni</option><option value={90}>90 dni</option></select></label>
     <label className="check-row"><input type="checkbox" checked={includeExport} onChange={(event) => setIncludeExport(event.target.checked)} disabled={running} /> Zaktualizuj też lokalny eksport kontekstu treningowego</label>
     <Button className="sync-start" onClick={() => void start()} disabled={running || starting}>{running ? 'Synchronizuję…' : starting ? 'Uruchamiam…' : 'Synchronizuj teraz'} <span aria-hidden="true">↻</span></Button>
     {running && <div className="sync-progress"><div className="progress-copy"><span>{sync.stage || 'Przygotowanie'}</span><span>{progress?.total ? `${progress.current} / ${progress.total}` : 'praca w toku'}</span></div><div className="progress-track"><i style={{ width: progress?.total ? `${Math.min(100, progress.current / progress.total * 100)}%` : '32%' }} /></div></div>}

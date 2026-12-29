@@ -23,7 +23,7 @@ ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
 
 
 class SyncRequest(BaseModel):
-    days: int = Field(default=30, ge=1, le=30)
+    days: int = Field(default=30, ge=1, le=90)
     include_export: bool = False
 
 

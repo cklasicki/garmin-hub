@@ -23,6 +23,17 @@ from .private_files import PrivateFileError
 from .safe_logging import operational_logger
 from .token_cache import TokenCache
 from .services import HubServices
+from .sync import MAX_ACTIVITY_SYNC_DAYS
+
+
+def sync_days(value: str) -> int:
+    try:
+        days = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("podaj liczbę całkowitą") from None
+    if not 1 <= days <= MAX_ACTIVITY_SYNC_DAYS:
+        raise argparse.ArgumentTypeError(f"zakres historii aktywności: 1–{MAX_ACTIVITY_SYNC_DAYS} dni")
+    return days
 
 
 def positive_days(value: str) -> int:
@@ -69,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     probe.add_argument("--include-fit", action="store_true", help="Sprawdź pobranie jednego oryginalnego pliku")
     probe.add_argument("--output", type=Path, default=Path("reports/probe-report.json"))
     sync = commands.add_parser("sync", help="Pobierz pełne okno aktywności, szczegóły i FIT")
-    sync.add_argument("--days", type=positive_days, default=30)
+    sync.add_argument("--days", type=sync_days, default=30, help="1–90 dni (historia aktywności)")
     sync.add_argument("--data-dir", type=Path, default=default_data_dir())
     sync.add_argument("--output", type=Path, default=Path("reports/sync-report.json"),
                       help="Raport zbiorczy bez wartości pomiarów")

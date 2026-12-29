@@ -350,8 +350,11 @@ tokenów, kluczy ani treści odpowiedzi. Cache i logi nie są w repozytorium.
 ./garmin-hub activities --limit 10
 ```
 
-Synchronizacja korzysta z 30 dni kalendarzowych (włącznie z dzisiejszym dniem,
-według daty lokalnej w WSL). Pobiera strony po 20 rekordów aż do pustej strony,
+Synchronizacja domyślnie korzysta z 30 dni kalendarzowych (włącznie z dzisiejszym dniem,
+według daty lokalnej w WSL). `./garmin-hub sync --days 7|30|90` albo wybór zakresu w panelu
+pozwala pobrać historię do 90 dni. Raport zawiera blok `coverage`: okno, pierwszą i ostatnią
+datę z aktywnością, liczbę dni z aktywnością i informację, czy okno jest kompletne. Starsze
+wiersze w bazie nie są usuwane przez krótsze okno. Pobiera strony po 20 rekordów aż do pustej strony,
 deduplikuje identyfikatory, raportuje niekompletne okno lub błędy paginacji.
 Pobiera szczegóły wszystkich znalezionych aktywności oraz oryginalne pliki,
 jeżeli są dostępne. 404 pliku FIT jest raportowane jako brak pliku, np.
