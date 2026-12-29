@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date
 
 from .activity_store import ActivityStore
+from .dashboard_data import activity_detail, activity_page, dashboard_data
 from .ai_export import export_chatgpt, validate_saved
 from .database import database_status, import_cache
 from .fit_analytics import fit_laps, fit_status, fit_summary, import_fit
@@ -23,6 +24,7 @@ from .training_analytics import (
     weekly_report,
     zone_profiles,
 )
+from .training_goal import clear_goal, get_goal, set_goal
 
 
 class HubServices:
@@ -104,3 +106,29 @@ class HubServices:
 
     def validate_training_context(self) -> dict:
         return validate_saved(self.store)
+
+    def dashboard(self, start: date, end: date) -> dict:
+        return dashboard_data(self.store, start, end)
+
+    def activities_page(self, *, start: date | None = None, end: date | None = None,
+                        category: str | None = None, search: str | None = None,
+                        fit: str = "any", sort: str = "date_desc",
+                        page: int = 1, page_size: int = 25) -> dict:
+        if not 1 <= page <= 100_000 or not 1 <= page_size <= 100:
+            raise ValueError("pagination_out_of_range")
+        return activity_page(self.store, start=start, end=end, category=category,
+                             search=search, fit=fit, sort=sort, page=page, page_size=page_size)
+
+    def activity_detail(self, activity_id: str) -> dict:
+        return activity_detail(self.store, activity_id)
+
+    def training_goal(self) -> dict:
+        return get_goal(self.store)
+
+    def set_training_goal(self, *, goal_type: str, event_name: str,
+                          event_date: date, target_time_s: int) -> dict:
+        return set_goal(self.store, goal_type=goal_type, event_name=event_name,
+                        event_date=event_date, target_time_s=target_time_s)
+
+    def clear_training_goal(self) -> dict:
+        return clear_goal(self.store)

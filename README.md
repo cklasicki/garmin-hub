@@ -11,26 +11,24 @@ opublikowaniu wydania aktualizacja będzie dostępna przez `git pull --ff-only`;
 nie wymaga ponownego pobrania aktywności. Ten branch przygotowuje wersję do
 wydania razem z fundamentem panelu v0.3.
 
-Sprint 0 zawiera pierwszą lokalną stronę React/TypeScript oraz API FastAPI
-statusu bazy. Dane nadal są synchronizowane ręcznie. Do uruchomienia panelu
-potrzebujesz dodatku `web` i Node 24 LTS:
+Panel v0.3 zawiera lokalny dashboard, przeglądarkę aktywności, szczegóły FIT
+oraz ręczną synchronizację. API i UI działają na loopback; dane nie są
+automatycznie wysyłane do zewnętrznych usług. Do jednorazowego zbudowania
+panelu potrzebujesz dodatku `web` i Node 24 LTS:
 
 ```bash
-python -m pip install -e '.[web]'
-./garmin-hub web
-```
-
-W drugim terminalu:
-
-```bash
+python -m pip install -e '.[fit,web]'
 cd frontend
 npm ci
-npm run dev
+npm run build
+cd ..
+./garmin-hub serve
 ```
 
-Panel jest widoczny pod adresem wypisanym przez Vite; backend działa na
-`127.0.0.1:8000`. Endpoint statusu nie zwraca nazw, ID, lokalizacji, GPS ani
-surowych pomiarów. Pełne kroki instalacji, testów i backupu opisuje
+Panel otworzy się pod `http://127.0.0.1:8000`. W trybie pracy z Vite uruchom
+`./garmin-hub serve` i `npm run dev` w dwóch terminalach. Dashboard pokazuje
+lokalne nazwy aktywności i wybrane metryki, ale nie udostępnia GPS ani surowych
+plików FIT. Pełne kroki instalacji, testów i backupu opisuje
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), a uzasadnienie decyzji
 [docs/adr/0001-web-foundation.md](docs/adr/0001-web-foundation.md).
 

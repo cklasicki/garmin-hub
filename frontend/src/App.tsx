@@ -1,183 +1,259 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
+import type { ReactNode } from 'react'
+import * as echarts from 'echarts/core'
+import { LineChart } from 'echarts/charts'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import EChartsReactCore from 'echarts-for-react/lib/core'
+import { BrowserRouter, Link, NavLink, Route, Routes, useParams } from 'react-router-dom'
+import { api, categoryName, distance, duration, formatDate, number } from './api'
+import type { Activity, ActivityDetail, ActivityPage, Dashboard, Settings, SyncStatus, TrainingGoal } from './api'
+import { Badge, Button, Card } from './components/ui'
 import './App.css'
 
-type HubStatus = {
-  total: number
-  with_fit: number
-  start_date: string | null
-  end_date: string | null
-  schema_version: number
-  classification: Record<string, number>
-  metadata: Record<string, string | null>
+echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
+const PAGE_OPENED_AT = new Date()
+
+function localDate(date: Date) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+function recentRange(days: number) {
+  const end = new Date()
+  const start = new Date(end)
+  start.setDate(end.getDate() - days + 1)
+  return [localDate(start), localDate(end)]
+}
+function ErrorState({ error, retry }: { error: string; retry?: () => void }) {
+  return <Card className="error-state"><span className="error-mark">!</span><div><strong>Nie udało się wczytać danych</strong><p>{error}</p>{retry && <Button variant="outline" onClick={retry}>Spróbuj ponownie</Button>}</div></Card>
+}
+function EmptyState({ title, text }: { title: string; text: string }) {
+  return <div className="empty-state"><span className="empty-mark">◌</span><strong>{title}</strong><p>{text}</p></div>
+}
+function ActivityLink({ item, compact = false }: { item: Activity; compact?: boolean }) {
+  return <Link className={`activity-link ${compact ? 'compact' : ''}`} to={`/activities/${encodeURIComponent(item.activity_id)}`}>
+    <span className="activity-type-icon">{item.category.startsWith('running') ? '↗' : item.category === 'crossfit' ? '✳' : '◷'}</span>
+    <span className="activity-link-main"><strong>{item.activity_name || categoryName(item.category)}</strong><small>{formatDate(item.local_date)} <span>·</span> {categoryName(item.category)} <span>· FIT</span> {item.fit_status}</small></span>
+    <span className="activity-link-stat">{distance(item.distance_m)}<small>{duration(item.timer_s)}</small></span>
+    <span className="row-arrow">›</span>
+  </Link>
+}
+function Header({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
+  return <div className="page-heading"><div><p className="eyebrow">GARMIN TRAINING DATA HUB</p><h1>{title}</h1><p className="lede">{subtitle}</p></div>{action}</div>
+}
+function stageLabel(name: string) { return ({ authentication: 'Autoryzacja', activities: 'Aktywności i FIT', fit: 'Dekodowanie FIT', recovery: 'Regeneracja', zones: 'Strefy tętna', export: 'Eksport kontekstu' } as Record<string, string>)[name] ?? name }
+
+function SyncPanel({ onFinished }: { onFinished: () => void }) {
+  const [sync, setSync] = useState<SyncStatus | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [includeExport, setIncludeExport] = useState(false)
+  const refresh = useCallback(async () => {
+    try { setSync(await api.syncStatus()) } catch (reason) { setError(reason instanceof Error ? reason.message : 'Błąd połączenia') }
+  }, [])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void refresh() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [refresh])
+  useEffect(() => {
+    if (sync?.status !== 'running') return
+    const timer = window.setInterval(() => { void refresh() }, 1000)
+    return () => window.clearInterval(timer)
+  }, [sync?.status, refresh])
+  const finished = Boolean(sync?.finished_utc) && sync?.status !== 'running' && sync?.status !== 'idle'
+  useEffect(() => { if (finished) onFinished() }, [finished, onFinished])
+  async function start() {
+    setStarting(true); setError(null)
+    try { setSync(await api.startSync(30, includeExport)) }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Synchronizacja nie wystartowała') }
+    finally { setStarting(false) }
+  }
+  const running = sync?.status === 'running'
+  const stages = sync ? Object.entries(sync.stages) : []
+  const progress = sync?.progress
+  return <Card className="sync-card">
+    <div className="panel-heading"><div><p className="eyebrow">RĘCZNA SYNCHRONIZACJA</p><h2>Odśwież Garmin Connect</h2></div><Badge tone={running ? 'blue' : sync?.status === 'complete' ? 'green' : sync?.status === 'partial' || sync?.status === 'error' ? 'amber' : 'neutral'}>{running ? 'w toku' : sync?.status === 'idle' ? 'gotowe' : sync?.status ?? '…'}</Badge></div>
+    <p className="muted sync-copy">Pobiera do 30 dni aktywności, FIT, danych regeneracji i aktualnych stref tętna.</p>
+    <label className="check-row"><input type="checkbox" checked={includeExport} onChange={(event) => setIncludeExport(event.target.checked)} disabled={running} /> Zaktualizuj też lokalny eksport kontekstu treningowego</label>
+    <Button className="sync-start" onClick={() => void start()} disabled={running || starting}>{running ? 'Synchronizuję…' : starting ? 'Uruchamiam…' : 'Synchronizuj teraz'} <span aria-hidden="true">↻</span></Button>
+    {running && <div className="sync-progress"><div className="progress-copy"><span>{sync.stage || 'Przygotowanie'}</span><span>{progress?.total ? `${progress.current} / ${progress.total}` : 'praca w toku'}</span></div><div className="progress-track"><i style={{ width: progress?.total ? `${Math.min(100, progress.current / progress.total * 100)}%` : '32%' }} /></div></div>}
+    {stages.length > 0 && <div className="stage-list">{stages.map(([name, value]) => <div key={name}><span className={`stage-dot ${value.status}`} />{stageLabel(name)}<Badge tone={value.status === 'complete' ? 'green' : value.status === 'error' || value.status === 'partial' ? 'amber' : 'neutral'}>{value.status}</Badge></div>)}</div>}
+    {error && <p className="inline-error">{error}</p>}{sync?.error && <p className="inline-error">Synchronizacja przerwana: {sync.error}</p>}
+  </Card>
 }
 
-const numberFormat = new Intl.NumberFormat('pl-PL')
-
-function displayDate(value: string | null | undefined) {
-  if (!value) return '—'
-  return value.slice(0, 10)
-}
-
-function App() {
-  const [status, setStatus] = useState<HubStatus | null>(null)
+function DashboardPage() {
+  const initial = recentRange(30)
+  const [range, setRange] = useState(initial)
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-
-  const loadStatus = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const response = await fetch('/api/v1/status')
-      if (!response.ok) {
-        const payload = (await response.json()) as { detail?: string }
-        throw new Error(payload.detail ?? `API zwróciło HTTP ${response.status}`)
-      }
-      setStatus((await response.json()) as HubStatus)
-    } catch (reason) {
-      setStatus(null)
-      setError(reason instanceof Error ? reason.message : 'Nie udało się połączyć z lokalnym API.')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
+  const load = useCallback(async () => {
+    setLoading(true); setError(null)
+    try { setDashboard(await api.dashboard(range[0], range[1])) }
+    catch (reason) { setDashboard(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu lokalnej bazy') }
+    finally { setLoading(false) }
+  }, [range])
   useEffect(() => {
-    let active = true
-    async function fetchInitialStatus() {
-      try {
-        const response = await fetch('/api/v1/status')
-        if (!response.ok) {
-          const payload = (await response.json()) as { detail?: string }
-          throw new Error(payload.detail ?? `API zwróciło HTTP ${response.status}`)
-        }
-        const payload = (await response.json()) as HubStatus
-        if (active) setStatus(payload)
-      } catch (reason) {
-        if (active) {
-          setStatus(null)
-          setError(reason instanceof Error ? reason.message : 'Nie udało się połączyć z lokalnym API.')
-        }
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-    void fetchInitialStatus()
-    return () => { active = false }
-  }, [])
-
-  const categories = Object.entries(status?.classification ?? {}).sort((a, b) => b[1] - a[1])
-  const lastSync = status?.metadata.last_sync_status ?? 'brak danych'
-
-  return (
-    <main className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#overview" aria-label="Garmin Hub — strona główna">
-          <span className="brand-mark" aria-hidden="true">G</span>
-          <span>Garmin <strong>Hub</strong></span>
-        </a>
-        <div className="local-badge"><span />Dane lokalne</div>
-      </header>
-
-      <section className="intro" id="overview">
-        <div>
-          <p className="eyebrow">PRZEGLĄD TRENINGÓW</p>
-          <h1>Twoje treningi,<br /><span>w jednym miejscu.</span></h1>
-          <p className="lede">Historia z Garmin Connect i stan lokalnej bazy treningowej.</p>
-        </div>
-        <button className="refresh-button" onClick={() => void loadStatus()} disabled={loading}>
-          <span aria-hidden="true" className={loading ? 'refresh-icon spinning' : 'refresh-icon'}>↻</span>
-          {loading ? 'Odświeżam…' : 'Odśwież dane'}
-        </button>
-      </section>
-
-      {error && (
-        <section className="notice" role="status">
-          <div className="notice-icon" aria-hidden="true">!</div>
-          <div>
-            <strong>Nie udało się odczytać lokalnej bazy</strong>
-            <p>{error}</p>
-            <code>./garmin-hub db import</code> <span>·</span> <code>./garmin-hub web</code>
-          </div>
-        </section>
-      )}
-
-      <section className="metric-grid" aria-label="Podsumowanie danych">
-        <article className="metric-card metric-primary">
-          <span className="metric-label">Aktywności</span>
-          <strong className="metric-value">{status ? numberFormat.format(status.total) : '—'}</strong>
-          <span className="metric-note">zaimportowane do bazy</span>
-          <span className="metric-icon" aria-hidden="true">◷</span>
-        </article>
-        <article className="metric-card">
-          <span className="metric-label">Pliki FIT</span>
-          <strong className="metric-value">{status ? numberFormat.format(status.with_fit) : '—'}</strong>
-          <span className="metric-note">dostępne lokalnie</span>
-          <span className="metric-icon fit-icon" aria-hidden="true">⌁</span>
-        </article>
-        <article className="metric-card">
-          <span className="metric-label">Zakres historii</span>
-          <strong className="metric-value metric-date">{displayDate(status?.start_date)}</strong>
-          <span className="metric-note">do {displayDate(status?.end_date)}</span>
-          <span className="metric-icon calendar-icon" aria-hidden="true">▦</span>
-        </article>
-        <article className="metric-card">
-          <span className="metric-label">Ostatnia synchronizacja</span>
-          <strong className="metric-value metric-status">{lastSync}</strong>
-          <span className="metric-note">ręczna synchronizacja Garmin</span>
-          <span className="metric-icon sync-icon" aria-hidden="true">↗</span>
-        </article>
-      </section>
-
-      <section className="lower-grid">
-        <article className="panel categories-panel">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">AKTYWNOŚCI</p>
-              <h2>Podział treningów</h2>
-            </div>
-            <span className="panel-count">{categories.length} kategorii</span>
-          </div>
-          {categories.length ? (
-            <ul className="category-list">
-              {categories.map(([name, count], index) => {
-                const percent = status?.total ? Math.round((count / status.total) * 100) : 0
-                return (
-                  <li className="category-row" key={name}>
-                    <span className={`category-dot category-dot-${index % 4}`} />
-                    <span className="category-name">{name.replaceAll('_', ' ')}</span>
-                    <span className="category-bar"><span style={{ width: `${percent}%` }} /></span>
-                    <strong className="category-count">{numberFormat.format(count)}</strong>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <div className="empty-state">Po zaimportowaniu bazy zobaczysz tu podział aktywności.</div>
-          )}
-        </article>
-
-        <article className="panel next-panel">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">NASTĘPNY KROK</p>
-              <h2>Panel treningowy</h2>
-            </div>
-            <span className="coming-soon">W PRZYGOTOWANIU</span>
-          </div>
-          <p className="next-copy">Fundament aplikacji jest gotowy. Kolejne widoki połączą obciążenie, regenerację i plan pod Twój cel.</p>
-          <div className="roadmap-pills">
-            <span>Historia</span><span>Regeneracja</span><span>Plan adaptacyjny</span>
-          </div>
-          <div className="privacy-line"><span className="privacy-check">✓</span> Dane pozostają na tym komputerze</div>
-        </article>
-      </section>
-
-      <footer className="footer">
-        <span>Garmin Training Data Hub <b>v0.3</b></span>
-        <span>API lokalne · schemat SQLite {status?.schema_version ?? '—'}</span>
-      </footer>
-    </main>
-  )
+    const timer = window.setTimeout(() => { void load() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [load])
+  const chart = useMemo(() => ({
+    animationDuration: 350,
+    tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+    legend: { top: 0, right: 4, itemWidth: 9, itemHeight: 9, textStyle: { color: '#68756d', fontSize: 11 } },
+    grid: { top: 38, left: 47, right: 45, bottom: 28 },
+    xAxis: { type: 'category', boundaryGap: false, data: dashboard?.history.map((item) => item.date) ?? [], axisLine: { lineStyle: { color: '#e5eae5' } }, axisLabel: { color: '#89958c', fontSize: 10, formatter: (value: string) => value.slice(5) } },
+    yAxis: [{ type: 'value', name: 'km', axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } }, { type: 'value', name: 'load', axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { show: false } }],
+    series: [
+      { name: 'Dystans', type: 'line', smooth: false, connectNulls: false, yAxisIndex: 0, symbolSize: 5, lineStyle: { width: 2, color: '#547e59' }, itemStyle: { color: '#547e59' }, data: dashboard?.history.map((item) => item.distance_m.known_sum == null ? null : Math.round(item.distance_m.known_sum / 100) / 10) ?? [] },
+      { name: 'Obciążenie', type: 'line', smooth: false, connectNulls: false, yAxisIndex: 1, symbolSize: 5, lineStyle: { width: 2, color: '#d3a764' }, itemStyle: { color: '#d3a764' }, data: dashboard?.history.map((item) => item.training_load.known_sum) ?? [] },
+    ],
+  }), [dashboard])
+  const refreshFinished = useCallback(() => { void load() }, [load])
+  const freshness = dashboard?.freshness
+  return <>
+    <Header title="Przegląd treningów" subtitle="Historia, obciążenie i stan lokalnej synchronizacji." action={<div className="date-range"><label>Od<input type="date" value={range[0]} max={range[1]} onChange={(event) => setRange([event.target.value, range[1]])} /></label><label>Do<input type="date" value={range[1]} min={range[0]} onChange={(event) => setRange([range[0], event.target.value])} /></label></div>} />
+    {error && <ErrorState error={error} retry={() => void load()} />}
+    <div className="metric-grid">
+      <MetricCard label="Aktywności" value={dashboard ? number.format(dashboard.summary.activities) : loading ? '…' : '—'} note="w wybranym zakresie" icon="◷" tone="dark" />
+      <MetricCard label="Dystans z FIT" value={dashboard ? distance(dashboard.summary.distance_m.known_sum) : loading ? '…' : '—'} note={`${dashboard?.summary.distance_m.known_activities ?? 0} aktywności z danymi`} icon="↗" />
+      <MetricCard label="Czas treningu" value={dashboard ? duration(dashboard.summary.timer_s.known_sum) : loading ? '…' : '—'} note="pojedyncze sesje FIT" icon="◷" />
+      <MetricCard label="Obciążenie Garmin" value={dashboard?.summary.training_load.known_sum == null ? (loading ? '…' : '—') : number.format(dashboard.summary.training_load.known_sum)} note={`${dashboard?.summary.training_load.known_activities ?? 0} aktywności`} icon="⌁" />
+    </div>
+    <div className="dashboard-grid">
+      <Card className="chart-card"><div className="panel-heading"><div><p className="eyebrow">TREND</p><h2>Dystans i obciążenie</h2></div><span className="muted small">{formatDate(range[0])} – {formatDate(range[1])}</span></div>{dashboard?.history.length ? <EChartsReactCore echarts={echarts} option={chart} style={{ height: 260, width: '100%' }} notMerge /> : <EmptyState title={loading ? 'Wczytuję dane…' : 'Brak treningów w tym zakresie'} text={loading ? 'Za chwilę pokażę podsumowanie.' : 'Zmień daty albo uruchom synchronizację Garmin.'} />}</Card>
+      <SyncPanel onFinished={refreshFinished} />
+      <Card className="recent-card"><div className="panel-heading"><div><p className="eyebrow">OSTATNIE AKTYWNOŚCI</p><h2>Ostatnie treningi</h2></div><Link className="text-link" to="/activities">Wszystkie →</Link></div>{dashboard?.recent.length ? <div className="recent-list">{dashboard.recent.map((item) => <ActivityLink item={item} key={item.activity_id} compact />)}</div> : <EmptyState title={loading ? 'Wczytuję aktywności…' : 'Nie ma jeszcze aktywności'} text={loading ? ' ' : 'Po synchronizacji pojawią się tutaj treningi.'} />}</Card>
+      <Card className="category-card"><div className="panel-heading"><div><p className="eyebrow">RODZAJE</p><h2>Podział aktywności</h2></div></div>{dashboard?.categories.length ? <div className="category-list">{dashboard.categories.map((item, index) => <div className="category-row" key={item.category}><span className={`category-dot category-dot-${index % 4}`} /><span className="category-name">{categoryName(item.category)}</span><div className="category-bar"><i style={{ width: `${dashboard.summary.activities ? item.activities / dashboard.summary.activities * 100 : 0}%` }} /></div><strong>{item.activities}</strong></div>)}</div> : <EmptyState title={loading ? 'Wczytuję podział…' : 'Brak kategorii'} text="" />}</Card>
+      <GoalPanel key={dashboard?.goal.goal?.updated_utc ?? dashboard?.goal.status ?? 'goal-loading'} goal={dashboard?.goal.goal ?? null} onSaved={refreshFinished} />
+    </div>
+    <div className="freshness-line"><span className="status-pulse" />Źródło: lokalna baza SQLite <span>·</span> ostatni import {freshness?.last_import_utc ? new Date(freshness.last_import_utc).toLocaleString('pl-PL') : 'brak danych'} <span>·</span> sync: {freshness?.last_sync_status ?? 'brak danych'}</div>
+  </>
+}
+function MetricCard({ label, value, note, icon, tone }: { label: string; value: string; note: string; icon: string; tone?: 'dark' }) {
+  return <Card className={`metric-card ${tone === 'dark' ? 'metric-primary' : ''}`}><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><span className="metric-note">{note}</span><span className="metric-icon" aria-hidden="true">{icon}</span></Card>
 }
 
+function GoalPanel({ goal, onSaved }: { goal: TrainingGoal | null; onSaved: () => void }) {
+  const [goalType, setGoalType] = useState(goal?.goal_type ?? 'half_marathon')
+  const [eventName, setEventName] = useState(goal?.event_name ?? '')
+  const [eventDate, setEventDate] = useState(goal?.event_date ?? '')
+  const [targetMinutes, setTargetMinutes] = useState(goal ? String(Math.round(goal.target_time_s / 60)) : '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setSaving(true); setError(null); setSaved(false)
+    try {
+      await api.saveGoal({ goal_type: goalType, event_name: eventName.trim(), event_date: eventDate,
+        target_time_s: Math.round(Number(targetMinutes) * 60) })
+      setSaved(true); onSaved()
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Nie udało się zapisać celu') }
+    finally { setSaving(false) }
+  }
+  async function clear() {
+    setSaving(true); setError(null)
+    try { await api.clearGoal(); setEventName(''); setEventDate(''); setTargetMinutes(''); setSaved(false); onSaved() }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Nie udało się usunąć celu') }
+    finally { setSaving(false) }
+  }
+  const remaining = goal ? Math.ceil((new Date(`${goal.event_date}T12:00:00`).getTime() - PAGE_OPENED_AT.getTime()) / 86400000) : null
+  return <Card className="goal-card"><div className="panel-heading"><div><p className="eyebrow">TWÓJ KIERUNEK</p><h2>Cel treningowy</h2></div><Badge tone={goal ? 'green' : 'neutral'}>{goal ? 'aktywny' : 'nieustawiony'}</Badge></div>
+    {goal && <div className="goal-summary"><strong>{goal.event_name}</strong><span>{formatDate(goal.event_date)} · cel {duration(goal.target_time_s)}</span><b>{remaining == null ? '' : remaining >= 0 ? `${remaining} dni do startu` : `start ${Math.abs(remaining)} dni temu`}</b></div>}
+    <form className="goal-form" onSubmit={(event) => void submit(event)}><label>Rodzaj celu<select value={goalType} onChange={(event) => setGoalType(event.target.value)}><option value="half_marathon">Półmaraton</option><option value="marathon">Maraton</option><option value="10k">10 km</option><option value="5k">5 km</option><option value="other">Inny</option></select></label><label>Nazwa wydarzenia<input required maxLength={80} placeholder="np. Półmaraton docelowy" value={eventName} onChange={(event) => setEventName(event.target.value)} /></label><div className="goal-form-row"><label>Data<input required type="date" value={eventDate} onChange={(event) => setEventDate(event.target.value)} /></label><label>Cel czasu (min)<input required type="number" min="1" max="2880" step="1" placeholder="115" value={targetMinutes} onChange={(event) => setTargetMinutes(event.target.value)} /></label></div><div className="goal-actions"><Button type="submit" disabled={saving}>{saving ? 'Zapisuję…' : goal ? 'Zapisz zmiany' : 'Ustaw cel'}</Button>{goal && <Button type="button" variant="outline" disabled={saving} onClick={() => void clear()}>Usuń</Button>}</div></form>
+    {saved && <p className="goal-message">Cel zapisany lokalnie. Będzie dostępny do wykorzystania przy planowaniu treningów.</p>}{error && <p className="inline-error">{error}</p>}
+  </Card>
+}
+
+function ActivitiesPage() {
+  const [data, setData] = useState<ActivityPage | null>(null)
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('')
+  const [fit, setFit] = useState('any')
+  const [sort, setSort] = useState('date_desc')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [page, setPage] = useState(1)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const pageSize = 20
+  const load = useCallback(async () => {
+    setLoading(true); setError(null)
+    const params = new URLSearchParams({ page: String(page), page_size: String(pageSize), sort, fit })
+    if (category) params.set('category', category)
+    if (search.trim()) params.set('search', search.trim())
+    if (startDate) params.set('start_date', startDate)
+    if (endDate) params.set('end_date', endDate)
+    try { setData(await api.activities(params)) }
+    catch (reason) { setData(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu aktywności') }
+    finally { setLoading(false) }
+  }, [page, sort, fit, category, search, startDate, endDate])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [load])
+  function update(setter: (value: string) => void, value: string) { setter(value); setPage(1) }
+  return <>
+    <Header title="Aktywności" subtitle="Przeglądaj treningi, filtruj po kategorii i dostępności FIT." />
+    <Card className="filter-card"><label className="search-field"><span>⌕</span><input aria-label="Szukaj aktywności" placeholder="Szukaj po nazwie…" value={search} onChange={(event) => update(setSearch, event.target.value)} /></label><label className="filter-select"><span>Kategoria</span><select value={category} onChange={(event) => update(setCategory, event.target.value)}><option value="">Wszystkie</option>{data?.categories.map((name) => <option key={name} value={name}>{categoryName(name)}</option>)}</select></label><label className="filter-select"><span>Dane FIT</span><select value={fit} onChange={(event) => update(setFit, event.target.value)}><option value="any">Wszystkie</option><option value="available">Dostępne</option><option value="missing">Brak</option></select></label><label className="filter-select"><span>Sortowanie</span><select value={sort} onChange={(event) => update(setSort, event.target.value)}><option value="date_desc">Najnowsze</option><option value="date_asc">Najstarsze</option><option value="distance_desc">Dystans</option><option value="duration_desc">Czas</option><option value="name_asc">Nazwa</option></select></label><label className="filter-select"><span>Od</span><input type="date" value={startDate} max={endDate || undefined} onChange={(event) => { setStartDate(event.target.value); setPage(1) }} /></label><label className="filter-select"><span>Do</span><input type="date" value={endDate} min={startDate || undefined} onChange={(event) => { setEndDate(event.target.value); setPage(1) }} /></label></Card>
+    {error && <ErrorState error={error} retry={() => void load()} />}
+    <Card className="activity-table-card"><div className="table-heading"><div><strong>{data ? number.format(data.total) : '—'}</strong> aktywności</div><span className="muted small">strona {page} · {pageSize} na stronę</span></div>{data?.items.length ? <div className="activity-table">{data.items.map((item) => <ActivityLink item={item} key={item.activity_id} />)}</div> : <EmptyState title={loading ? 'Wczytuję aktywności…' : 'Brak pasujących aktywności'} text={loading ? ' ' : 'Zmień filtry albo uruchom ręczną synchronizację.'} />}<div className="pagination"><Button variant="outline" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>← Poprzednia</Button><span>{data ? `${Math.min((page - 1) * pageSize + 1, data.total)}–${Math.min(page * pageSize, data.total)} z ${data.total}` : ' '}</span><Button variant="outline" disabled={!data || page * pageSize >= data.total || loading} onClick={() => setPage((value) => value + 1)}>Następna →</Button></div></Card>
+  </>
+}
+
+function ActivityDetailPage() {
+  const { activityId = '' } = useParams()
+  const [data, setData] = useState<ActivityDetail | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const load = useCallback(async () => {
+    setLoading(true); setError(null)
+    try { setData(await api.activity(activityId)) }
+    catch (reason) { setData(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu treningu') }
+    finally { setLoading(false) }
+  }, [activityId])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [load])
+  const records = data?.fit.records ?? []
+  const labels = records.map((item) => item.timestamp_utc ? item.timestamp_utc.slice(11, 19) : String(item.seq))
+  const withGaps = (key: 'hr_bpm' | 'speed_mps' | 'cadence_rpm') => records.flatMap((item) => [
+    ...(item.gap_before ? [null] : []), item[key] ?? null,
+  ])
+  const expandedLabels = records.flatMap((item, index) => item.gap_before ? ['', labels[index]] : [labels[index]])
+  const hrOption = { tooltip: { trigger: 'axis' }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: '#87938a', fontSize: 9, hideOverlap: true } }, yAxis: { type: 'value', name: 'bpm', axisLabel: { color: '#87938a', fontSize: 10 }, splitLine: { lineStyle: { color: '#edf1ed' } } }, series: [{ type: 'line', name: 'Tętno', data: withGaps('hr_bpm'), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: '#cc6e68' }, itemStyle: { color: '#cc6e68' } }] }
+  const speedOption = { tooltip: { trigger: 'axis', valueFormatter: (value: number | null) => { if (value == null) return 'brak'; const minutes = Math.floor(value); return `${minutes}:${String(Math.round((value - minutes) * 60)).padStart(2, '0')} /km` } }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: '#87938a', fontSize: 9, hideOverlap: true } }, yAxis: { type: 'value', inverse: true, name: 'min/km', axisLabel: { color: '#87938a', fontSize: 10 }, splitLine: { lineStyle: { color: '#edf1ed' } } }, series: [{ type: 'line', name: 'Tempo', data: withGaps('speed_mps').map((value) => value == null || value <= 0 ? null : 1000 / value / 60), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: '#6486a1' }, itemStyle: { color: '#6486a1' } }] }
+  const cadenceOption = { tooltip: { trigger: 'axis', valueFormatter: (value: number | null) => value == null ? 'brak' : `${number.format(value)} rpm` }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: '#87938a', fontSize: 9, hideOverlap: true } }, yAxis: { type: 'value', name: 'rpm', axisLabel: { color: '#87938a', fontSize: 10 }, splitLine: { lineStyle: { color: '#edf1ed' } } }, series: [{ type: 'line', name: 'Kadencja', data: withGaps('cadence_rpm'), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: '#8a79a8' }, itemStyle: { color: '#8a79a8' } }] }
+  if (loading) return <><Header title="Szczegóły aktywności" subtitle="Wczytuję dane FIT…" /><Card><EmptyState title="Wczytuję trening…" text=" " /></Card></>
+  if (error || !data) return <><Header title="Nie znaleziono aktywności" subtitle="Nie udało się wczytać szczegółów lokalnego treningu." /><ErrorState error={error ?? 'Brak danych'} retry={() => void load()} /><Link className="back-link" to="/activities">← Wróć do aktywności</Link></>
+  const activity = data.activity
+  const fitData = data.fit
+  const session = fitData.sessions.length === 1 ? fitData.sessions[0] : null
+  return <>
+    <Link className="back-link" to="/activities">← Wszystkie aktywności</Link>
+    <Header title={activity.activity_name || categoryName(activity.category)} subtitle={`${formatDate(activity.local_date)} · ${categoryName(activity.category)} · Garmin: ${activity.garmin_type || 'brak typu'}`} action={<Badge tone={fitData.status === 'decoded' ? 'green' : fitData.status === 'error' ? 'amber' : 'neutral'}>FIT: {fitData.status}</Badge>} />
+    <div className="metric-grid detail-metrics"><MetricCard label="Dystans" value={session ? distance(session.distance_m) : '—'} note={session ? 'pojedyncza sesja FIT' : 'brak pojedynczej sesji'} icon="↗" tone="dark" /><MetricCard label="Czas aktywny" value={session ? duration(session.timer_s) : '—'} note={session ? 'czas timera FIT' : '—'} icon="◷" /><MetricCard label="Średnie tętno" value={session?.average_hr_bpm == null ? '—' : `${number.format(session.average_hr_bpm)} bpm`} note={session?.average_cadence_rpm == null ? (session?.max_hr_bpm == null ? 'brak maksimum' : `maks. ${number.format(session.max_hr_bpm)} bpm`) : `kadencja ${number.format(session.average_cadence_rpm)} rpm`} icon="♡" /><MetricCard label="Obciążenie Garmin" value={activity.training_load == null ? '—' : number.format(activity.training_load)} note="wartość z Garmin Connect" icon="⌁" /></div>
+    {fitData.status !== 'decoded' && <Card className="fit-notice"><strong>Nie ma zdekodowanych danych FIT</strong><p>Status: {fitData.status}{fitData.reason ? ` · ${fitData.reason}` : ''}. Po synchronizacji lub imporcie FIT widok pokaże sesje, okrążenia i próbki.</p></Card>}
+    {fitData.status === 'decoded' && <div className="detail-grid"><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">PLIK FIT</p><h2>Tętno w czasie</h2></div><Badge>{fitData.record_count.toLocaleString('pl-PL')} próbek</Badge></div>{records.some((item) => item.hr_bpm != null) ? <EChartsReactCore echarts={echarts} option={hrOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek tętna" text="Aktywność nie zawiera wartości HR w rekordach FIT." />}</Card><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">PRĘDKOŚĆ</p><h2>Tempo z FIT</h2></div></div>{records.some((item) => item.speed_mps != null) ? <EChartsReactCore echarts={echarts} option={speedOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek prędkości" text="Ten typ aktywności może nie zawierać prędkości." />}</Card><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">KADENCJA</p><h2>Rytm biegu</h2></div></div>{records.some((item) => item.cadence_rpm != null) ? <EChartsReactCore echarts={echarts} option={cadenceOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek kadencji" text="Ten plik FIT nie zawiera danych kadencji." />}</Card><Card className="laps-card"><div className="panel-heading"><div><p className="eyebrow">OKRĄŻENIA</p><h2>Podział sesji FIT</h2></div><span className="muted small">{fitData.sessions.length} sesje · {fitData.laps.length} okrążenia</span></div>{fitData.sessions.length > 1 && <div className="table-scroll"><table><thead><tr><th>Sesja</th><th>Sport</th><th>Czas</th><th>Dystans</th><th>Śr. HR</th></tr></thead><tbody>{fitData.sessions.map((item) => <tr key={item.seq}><td>{item.seq}</td><td>{item.sport || '—'}</td><td>{duration(item.timer_s)}</td><td>{distance(item.distance_m)}</td><td>{item.average_hr_bpm == null ? '—' : number.format(item.average_hr_bpm)}</td></tr>)}</tbody></table></div>}{fitData.laps.length ? <div className="table-scroll"><table><thead><tr><th>Okrążenie</th><th>Czas</th><th>Dystans</th><th>Śr. HR</th><th>Maks. HR</th></tr></thead><tbody>{fitData.laps.map((lap) => <tr key={lap.seq}><td>{lap.seq}</td><td>{duration(lap.timer_s)}</td><td>{distance(lap.distance_m)}</td><td>{lap.average_hr_bpm == null ? '—' : number.format(lap.average_hr_bpm)}</td><td>{lap.max_hr_bpm == null ? '—' : number.format(lap.max_hr_bpm)}</td></tr>)}</tbody></table></div> : <EmptyState title="Brak okrążeń FIT" text="Plik może zawierać tylko podsumowanie sesji." />}</Card><Card className="fit-source-card"><div className="panel-heading"><div><p className="eyebrow">JAKOŚĆ DANYCH</p><h2>Źródła i luki</h2></div></div><p className="data-note">Dekoder {fitData.decoder_version ?? '—'} · {fitData.sampled ? `wyświetlono próbkę co ${fitData.sample_stride} rekordów` : 'wszystkie rekordy'}.</p>{fitData.gaps_count ? <p className="data-note">Wykryto {fitData.gaps_count} przerw dłuższych niż 10 s. Wykresy nie łączą tych fragmentów.</p> : <p className="data-note">Nie wykryto przerw dłuższych niż 10 s.</p>}{fitData.garmin_reported_zones && <div className="zone-tags">{Object.entries(fitData.garmin_reported_zones).map(([key, value]) => <span key={key}>{key.replace('_s', '').toUpperCase()} <b>{value == null ? '—' : duration(value)}</b></span>)}</div>}</Card></div>}
+  </>
+}
+
+function SettingsPage() {
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { api.settings().then(setSettings).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Błąd API')) }, [])
+  return <><Header title="Ustawienia" subtitle="Lokalny stan aplikacji i połączenia z Garmin Connect." />{error && <ErrorState error={error} />}{settings && <div className="settings-grid"><Card className="settings-card"><p className="eyebrow">POŁĄCZENIE</p><h2>Garmin Connect</h2><SettingRow label="Klucz API skonfigurowany" value={settings.garmin_key_configured ? 'Tak' : 'Nie'} good={settings.garmin_key_configured} /><SettingRow label="Ostatnia synchronizacja" value={settings.database.last_sync_status ?? 'brak danych'} good={settings.database.last_sync_status === 'complete'} /><p className="data-note">Klucza nie można odczytać ani zmienić w panelu. Skonfiguruj go poleceniem <code>./garmin-hub configure</code>.</p></Card><Card className="settings-card"><p className="eyebrow">LOKALNA APLIKACJA</p><h2>Stan środowiska</h2><SettingRow label="Tryb pracy" value="Tylko lokalnie" good /><SettingRow label="Baza SQLite" value={settings.database_ready ? `Gotowa · schemat ${settings.database.schema_version}` : 'Niedostępna'} good={settings.database_ready} /><SettingRow label="Panel React" value={settings.frontend_available ? 'Zbudowany' : 'Nie zbudowano'} good={settings.frontend_available} /><a className="text-link settings-docs" href={settings.api_docs_path} target="_blank" rel="noreferrer">Dokumentacja API →</a></Card></div>}</>
+}
+function SettingRow({ label, value, good }: { label: string; value: string; good?: boolean }) { return <div className="setting-row"><span>{label}</span><span className="setting-value"><i className={good ? 'setting-dot good' : 'setting-dot'} />{value}</span></div> }
+
+function AppLayout() {
+  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><NavLink to="/settings">⚙</NavLink></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><Header title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub <b>v0.3</b></span><span>FastAPI · React · SQLite · lokalnie</span></footer></main></div>
+}
+
+function App() { return <BrowserRouter><AppLayout /></BrowserRouter> }
 export default App
