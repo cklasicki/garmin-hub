@@ -107,10 +107,10 @@ def main(argv: list[str] | None = None) -> int:
     db_commands.add_parser("backup", help="Utwórz prywatną, zweryfikowaną kopię SQLite")
     db_restore = db_commands.add_parser("restore", help="Odtwórz bazę ze zweryfikowanej prywatnej kopii")
     db_restore.add_argument("--source", required=True, type=Path, help="Plik kopii SQLite z uprawnieniami 600")
-    web = commands.add_parser("web", help="Uruchom lokalny panel i API (tylko loopback)")
-    web.add_argument("--data-dir", type=Path, default=default_data_dir())
-    web.add_argument("--host", choices=("127.0.0.1", "localhost"), default="127.0.0.1")
-    web.add_argument("--port", type=int, default=8000)
+    serve = commands.add_parser("serve", aliases=("web",), help="Uruchom lokalny panel i API (tylko loopback)")
+    serve.add_argument("--data-dir", type=Path, default=default_data_dir())
+    serve.add_argument("--host", choices=("127.0.0.1", "localhost"), default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
     fit = commands.add_parser("fit", help="Dekodowanie FIT i metryki offline")
     fit.add_argument("--data-dir", type=Path, default=default_data_dir())
     fit_commands = fit.add_subparsers(dest="fit_command", required=True)
@@ -156,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logger = None
     try:
-        if args.command == "web":
+        if args.command in ("serve", "web"):
             if not 1 <= args.port <= 65535:
                 parser.error("--port musi należeć do zakresu 1–65535")
             try:
@@ -164,7 +164,10 @@ def main(argv: list[str] | None = None) -> int:
                 from .web_api import create_app
             except ImportError:
                 raise ConfigError("Zainstaluj interfejs WWW: python -m pip install -e '.[web]'") from None
-            uvicorn.run(create_app(args.data_dir), host=args.host, port=args.port, log_level="info")
+            app = create_app(args.data_dir)
+            if not (app.state.services.store.root / "training.sqlite3").exists():
+                print("Uwaga: brak lokalnej bazy. Uruchom `./garmin-hub db import` w drugim terminalu.", file=sys.stderr)
+            uvicorn.run(app, host=args.host, port=args.port, log_level="info", access_log=False)
             return 0
         if args.command == "export":
             services = HubServices(ActivityStore(args.data_dir))

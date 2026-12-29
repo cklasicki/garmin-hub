@@ -56,3 +56,36 @@ dni ani pomiarów.
   weryfikacja nagłówka i suma SHA-256. Pełny parser rekordów FIT dopiero później.
 - Klasyfikacja: jawny typeKey > zgodny tytuł aktywności / metadane GPS >
   running_unspecified albo other/unknown. HIIT/strength nie jest automatycznie CF.
+
+## Lokalny dashboard v0.3
+
+FastAPI wystawia `/api/v1` i dokumentację OpenAPI pod `/api/docs`. Endpointy
+odczytowe używają wyłącznie lokalnego SQLite; dashboard nie pyta Garmin API
+przy otwarciu widoku. Synchronizację rozpoczyna wyłącznie `POST /api/v1/sync`.
+
+- `GET /api/v1/dashboard?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD` podaje
+  aktywności, dystans i czas wyłącznie dla jednej sesji FIT, Training Load
+  Garmin, podział kategorii, dzienne punkty trendu oraz świeżość danych.
+  Zakres jest ograniczony do 366 dni. Sumy wskazują liczbę znanych i brakujących
+  wartości; nie zamieniamy NULL na zero.
+- `GET /api/v1/activities` przyjmuje `start_date`, `end_date`, `category`,
+  `search`, `fit`, `sort`, `page` i `page_size`. Sortowanie kończy się stabilnym
+  tie-breakerem po dacie i lokalnym activity ID.
+- `GET /api/v1/activities/{id}` zwraca podsumowanie, sesje i okrążenia FIT,
+  próbki HR/prędkości/kadencji oraz czasy stref raportowane przez Garmin.
+  Wykres dostaje najwyżej 1200 próbek. Przerwy powyżej 10 sekund są jawnie
+  oznaczone, a wiele sesji nie jest sklejane w jeden dystans lub czas.
+- `POST /api/v1/sync` przyjmuje `days` (1–30) i opcjonalne `include_export`.
+  Odpowiada identyfikatorem joba; `GET /api/v1/sync` zwraca etap, progress oraz
+  oddzielny status aktywności, FIT, regeneracji, stref i opcjonalnego eksportu.
+  Proces trzyma ten sam międzyprocesowy lock co CLI, więc refreshy nie nakładają
+  się na siebie.
+- `GET /api/v1/settings` pokazuje tylko stan konfiguracji; klucz Garmin nigdy
+  nie trafia do odpowiedzi.
+- `GET/PUT/DELETE /api/v1/goal` obsługuje rodzaj wydarzenia, nazwę, datę i
+  czas docelowy. Ustawienie trafia do prywatnego `training-goal.json` z prawami
+  `600`; osobiste dane nie są zaszyte w kodzie ani repozytorium.
+
+Wersja lokalna akceptuje hosty loopback i odrzuca modyfikujące żądania z obcego
+Origin. Nie konfiguruje CORS. Launcher `./garmin-hub serve` wiąże tylko
+`127.0.0.1`; statyczny React jest serwowany z `frontend/dist` po `npm run build`.

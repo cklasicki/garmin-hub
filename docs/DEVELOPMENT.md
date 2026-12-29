@@ -5,30 +5,64 @@
 - WSL2 z Pythonem 3.12 lub nowszym
 - Node.js 24 LTS i npm
 
-## Instalacja i uruchomienie
+## Pierwsze uruchomienie
 
 W katalogu repozytorium:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
+source ~/.venvs/garmin-hub-py312/bin/activate
 python -m pip install -e '.[dev,fit,web]'
 ./garmin-hub db import
-./garmin-hub web
+cd frontend
+npm ci
+npm run build
+cd ..
+./garmin-hub serve
 ```
 
-API i dokumentacja OpenAPI będą dostępne lokalnie pod
-`http://127.0.0.1:8000/api/docs`. W drugim terminalu uruchom frontend:
+Panel jest pod `http://127.0.0.1:8000`, a OpenAPI pod
+`http://127.0.0.1:8000/api/docs`. Serwer nasłuchuje wyłącznie na loopback.
+Nie uruchamiaj go z `--host 0.0.0.0`.
+
+## Tryb developerski React
+
+Po zbudowaniu panelu możesz zmieniać UI przez Vite. Uruchom backend w jednym
+terminalu:
+
+```bash
+./garmin-hub serve
+```
+
+W drugim:
 
 ```bash
 cd frontend
-npm ci
 npm run dev
 ```
 
-Vite przekazuje wywołania `/api` do lokalnego backendu. Panel działa pod
-adresem wyświetlonym przez Vite. Backend wiąże się tylko z loopback; nie
-zmieniaj hosta na `0.0.0.0`.
+Vite przekazuje `/api` do backendu na `127.0.0.1:8000`. W przeglądarce użyj
+adresu wyświetlonego przez Vite. Serwer odrzuca hosty spoza localhost oraz
+żądania modyfikujące dane z obcego Origin.
+
+## API dashboardu
+
+- `GET /api/v1/dashboard` zwraca KPI, dzienny trend, podział kategorii i
+  informacje o świeżości. Zakres domyślny to 30 dni, maksymalny to 366 dni.
+- `GET /api/v1/activities` obsługuje daty, kategorię, wyszukiwanie po nazwie,
+  dostępność FIT, sortowanie i paginację.
+- `GET /api/v1/activities/{id}` zwraca dane aktywności, sesje, okrążenia,
+  strefy Garmin i maksymalnie 1200 próbek wykresu. Przerwy ponad 10 sekund są
+  oznaczone; UI nie łączy linii przez przerwę.
+- `POST /api/v1/sync` rozpoczyna ręczny refresh, a `GET /api/v1/sync` podaje
+  postęp i status każdego źródła. Refresh obejmuje do 30 dni aktywności, FIT,
+  regenerację i aktualny snapshot stref. Eksport kontekstu jest opcjonalny.
+- `GET /api/v1/settings` pokazuje stan konfiguracji bez ujawniania klucza.
+- `GET/PUT/DELETE /api/v1/goal` odczytuje i zmienia cel wydarzenia. Cel jest
+  przechowywany lokalnie w pliku z uprawnieniami `600` obok bazy.
+
+Dashboard czyta istniejącą bazę SQLite. Brak lub wiele sesji FIT pozostaje
+jawne i nie jest sumowane do jednej metryki. `NULL` nie jest prezentowany jako
+zero. Synchronizacja z Garmin jest zawsze uruchamiana przez użytkownika.
 
 ## Weryfikacja
 

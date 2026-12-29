@@ -10,6 +10,7 @@ import os
 import re
 import stat
 import tempfile
+import threading
 import zipfile
 import zlib
 from contextlib import contextmanager
@@ -24,6 +25,8 @@ MAX_ZIP_ENTRIES = 100
 MAX_METADATA_BYTES = 1024 * 1024
 MAX_ARCHIVE_BYTES = 25 * 1024 * 1024
 FIT_NAME = re.compile(r"activity(?:-[0-9]{3})?\.fit\Z")
+
+_LOCK_STATE = threading.local()
 
 
 class FitError(Exception):
@@ -127,6 +130,35 @@ class ActivityStore:
     @contextmanager
     def locked(self):
         self.prepare()
+        key = (id(self), str(self.root.resolve()))
+        held = getattr(_LOCK_STATE, "held", None)
+        if held is None:
+            held = _LOCK_STATE.held = set()
+        if key in held:
+            yield
+            return
+        with self._with_file_lock():
+            yield
+
+    @contextmanager
+    def orchestration_locked(self):
+        """Hold the normal cross-process sync lock around nested service calls."""
+        self.prepare()
+        key = (id(self), str(self.root.resolve()))
+        held = getattr(_LOCK_STATE, "held", None)
+        if held is None:
+            held = _LOCK_STATE.held = set()
+        if key in held:
+            raise PrivateFileError("Orkiestracja synchronizacji już działa.")
+        with self._with_file_lock():
+            held.add(key)
+            try:
+                yield
+            finally:
+                held.discard(key)
+
+    @contextmanager
+    def _with_file_lock(self):
         fd = private_open(self.root / "sync.lock", os.O_CREAT | os.O_RDWR)
         try:
             try:
