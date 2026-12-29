@@ -4,14 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "garmin-training-data-hub"
-version = "0.2.0rc1"
+version = "0.2.0"
 description = "Local Garmin Connect training data hub for half-marathon training"
 requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "httpx>=0.27,<1"]
 fit = ["garmin-fit-sdk==21.223.0"]
+web = ["fastapi>=0.115,<1", "uvicorn>=0.34,<1"]
 
 [project.scripts]
 garmin-hub = "garmin_hub.cli:main"

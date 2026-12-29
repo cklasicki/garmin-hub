@@ -1,10 +1,50 @@
-# Garmin Training Data Hub v0.2.0rc1 – ChatGPT context export
+# Garmin Training Data Hub v0.2.0 – local training data hub
 
 Lokalny projekt integracji danych treningowych Garmin Connect.
 Stack: Python 3.12+, SQLite, WSL2. SQLite jest odtwarzalną projekcją lokalnego magazynu JSON/ZIP/FIT.
 Opcjonalny oficjalny Garmin FIT SDK dekoduje sesje, okrążenia, próbki i zdarzenia.
 
-## v0.2.0rc1 – eksport treningowy do ChatGPT
+## Wersja v0.2.0 i panel v0.3
+
+v0.2.0 stabilizuje dotychczasowe CLI, eksport i schemat SQLite v4. Po
+opublikowaniu wydania aktualizacja będzie dostępna przez `git pull --ff-only`;
+nie wymaga ponownego pobrania aktywności. Ten branch przygotowuje wersję do
+wydania razem z fundamentem panelu v0.3.
+
+Sprint 0 zawiera pierwszą lokalną stronę React/TypeScript oraz API FastAPI
+statusu bazy. Dane nadal są synchronizowane ręcznie. Do uruchomienia panelu
+potrzebujesz dodatku `web` i Node 24 LTS:
+
+```bash
+python -m pip install -e '.[web]'
+./garmin-hub web
+```
+
+W drugim terminalu:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Panel jest widoczny pod adresem wypisanym przez Vite; backend działa na
+`127.0.0.1:8000`. Endpoint statusu nie zwraca nazw, ID, lokalizacji, GPS ani
+surowych pomiarów. Pełne kroki instalacji, testów i backupu opisuje
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), a uzasadnienie decyzji
+[docs/adr/0001-web-foundation.md](docs/adr/0001-web-foundation.md).
+
+Kopie SQLite utworzysz i odtworzysz tak:
+
+```bash
+./garmin-hub db backup
+./garmin-hub db restore --source /sciezka/z/wyniku/polecenia-backup.sqlite3
+```
+
+Restore weryfikuje plik, prawa `600` i schemat, a przed podmianą bazy tworzy
+kopię bezpieczeństwa. Oryginalne JSON/ZIP/FIT pozostają oddzielnym źródłem.
+
+## v0.2.0 – eksport treningowy do ChatGPT
 
 ```bash
 git pull --ff-only
