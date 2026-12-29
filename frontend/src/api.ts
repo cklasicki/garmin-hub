@@ -100,4 +100,22 @@ export const duration = (seconds: number | null | undefined) => {
   return hours ? `${hours} h ${String(minutes).padStart(2, '0')} min` : `${minutes} min`
 }
 export const distance = (metres: number | null | undefined) => metres == null ? '—' : `${number.format(metres / 1000)} km`
+export const preciseDuration = (seconds: number | null | undefined) => {
+  if (seconds == null) return '—'
+  const total = Math.round(seconds * 100) / 100
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const remaining = total % 60
+  const secondsLabel = new Intl.NumberFormat('pl-PL', {
+    minimumIntegerDigits: 2,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(remaining)
+  return hours
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${secondsLabel}`
+    : `${minutes}:${secondsLabel}`
+}
+export const preciseDistance = (metres: number | null | undefined) => metres == null
+  ? '—'
+  : `${new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(metres / 1000)} km`
 export const categoryName = (value: string) => value.replaceAll('_', ' ')
