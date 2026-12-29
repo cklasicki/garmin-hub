@@ -16,17 +16,13 @@ from .api import ApiError, Client
 from .activities import PAGE_SIZE, type_key
 from .classification import CATEGORIES, add_rule, load_rules, reclassify, set_override, read_local_record, remove_rule
 from .activity_store import ActivityStore, default_data_dir
-from .sync import sync_activities
-from .database import import_cache, database_status
-from .fit_analytics import import_fit, fit_status, fit_summary, fit_laps
-from .training_analytics import sync_zones, zone_profiles, historical_zones, compare_zones, weekly_report
-from .recovery import sync_recovery, recovery_status, recovery_daily, trend_report
-from .ai_export import export_chatgpt, validate_saved
+from .database_backup import backup_database, restore_database
 from .config import ConfigError, configure, load_key
 from .probe import run_probe
 from .private_files import PrivateFileError
 from .safe_logging import operational_logger
 from .token_cache import TokenCache
+from .services import HubServices
 
 
 def positive_days(value: str) -> int:
@@ -108,6 +104,13 @@ def main(argv: list[str] | None = None) -> int:
     db_commands = database.add_subparsers(dest="db_command", required=True)
     db_commands.add_parser("import", help="Importuj wszystkie lokalne aktywności bez Garmin API")
     db_commands.add_parser("status", help="Wyświetl zbiorczy stan bazy")
+    db_commands.add_parser("backup", help="Utwórz prywatną, zweryfikowaną kopię SQLite")
+    db_restore = db_commands.add_parser("restore", help="Odtwórz bazę ze zweryfikowanej prywatnej kopii")
+    db_restore.add_argument("--source", required=True, type=Path, help="Plik kopii SQLite z uprawnieniami 600")
+    web = commands.add_parser("web", help="Uruchom lokalny panel i API (tylko loopback)")
+    web.add_argument("--data-dir", type=Path, default=default_data_dir())
+    web.add_argument("--host", choices=("127.0.0.1", "localhost"), default="127.0.0.1")
+    web.add_argument("--port", type=int, default=8000)
     fit = commands.add_parser("fit", help="Dekodowanie FIT i metryki offline")
     fit.add_argument("--data-dir", type=Path, default=default_data_dir())
     fit_commands = fit.add_subparsers(dest="fit_command", required=True)
@@ -153,55 +156,76 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logger = None
     try:
+        if args.command == "web":
+            if not 1 <= args.port <= 65535:
+                parser.error("--port musi należeć do zakresu 1–65535")
+            try:
+                import uvicorn
+                from .web_api import create_app
+            except ImportError:
+                raise ConfigError("Zainstaluj interfejs WWW: python -m pip install -e '.[web]'") from None
+            uvicorn.run(create_app(args.data_dir), host=args.host, port=args.port, log_level="info")
+            return 0
         if args.command == "export":
-            store = ActivityStore(args.data_dir)
-            result = export_chatgpt(store,args.days,args.end_date) if args.export_command == "chatgpt" else validate_saved(store)
+            services = HubServices(ActivityStore(args.data_dir))
+            result = services.training_context(args.days, args.end_date) if args.export_command == "chatgpt" else services.validate_training_context()
             print(json.dumps(result,ensure_ascii=False,indent=2))
             return 0
         if args.command == "recovery" and args.recovery_command != "sync":
-            func = recovery_status if args.recovery_command == "status" else recovery_daily
-            print(json.dumps(func(ActivityStore(args.data_dir), args.days, args.end_date),
+            services = HubServices(ActivityStore(args.data_dir))
+            result = services.recovery_status(args.days, args.end_date) if args.recovery_command == "status" else services.recovery_daily(args.days, args.end_date)
+            print(json.dumps(result,
                              ensure_ascii=False, indent=2, allow_nan=False))
             return 0
         if args.command == "report":
             if args.report_command == "trends":
-                print(json.dumps(trend_report(ActivityStore(args.data_dir), args.end_date),
+                print(json.dumps(HubServices(ActivityStore(args.data_dir)).recovery_trends(args.end_date),
                                  ensure_ascii=False, indent=2, allow_nan=False))
                 return 0
             if not 1 <= args.weeks <= 52:
                 parser.error("--weeks musi należeć do zakresu 1–52")
-            print(json.dumps(weekly_report(ActivityStore(args.data_dir), args.weeks, args.end_date),
+            print(json.dumps(HubServices(ActivityStore(args.data_dir)).weekly_report(args.weeks, args.end_date),
                              ensure_ascii=False, indent=2, allow_nan=False))
             return 0
         if args.command == "zones" and args.zone_command != "sync":
             store = ActivityStore(args.data_dir)
+            services = HubServices(store)
             if args.zone_command == "list":
-                result = zone_profiles(store)
+                result = services.zone_profiles()
             elif args.zone_command == "history":
                 if not 1 <= args.limit <= 1000:
                     parser.error("--limit musi należeć do zakresu 1–1000")
-                result = historical_zones(store, args.limit)
+                result = services.zone_history(args.limit)
             else:
-                result = compare_zones(store, args.id, args.sport)
+                result = services.compare_activity_zones(args.id, args.sport)
             print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
             return 0
         if args.command == "fit":
             store = ActivityStore(args.data_dir)
+            services = HubServices(store)
             if args.fit_command == "import":
-                result = import_fit(store, force=args.force)
+                result = services.fit_import(force=args.force)
             elif args.fit_command == "status":
-                result = fit_status(store)
+                result = services.fit_status()
             elif args.fit_command == "summary":
                 if not 1 <= args.limit <= 1000:
                     parser.error("--limit musi należeć do zakresu 1–1000")
-                result = fit_summary(store, args.limit)
+                result = services.fit_summary(args.limit)
             else:
-                result = fit_laps(store, args.id)
+                result = services.fit_laps(args.id)
             print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
             return 2 if isinstance(result, dict) and result.get("status") == "partial" else 0
         if args.command == "db":
             store = ActivityStore(args.data_dir)
-            result = import_cache(store) if args.db_command == "import" else database_status(store)
+            services = HubServices(store)
+            if args.db_command == "import":
+                result = services.import_cached_activities()
+            elif args.db_command == "backup":
+                result = backup_database(store)
+            elif args.db_command == "restore":
+                result = restore_database(store, args.source)
+            else:
+                result = services.database_status()
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 2 if result.get("status") == "partial" else 0
         if args.command == "configure":
@@ -263,11 +287,11 @@ def main(argv: list[str] | None = None) -> int:
         source = client.authenticate(key, force_refresh=getattr(args, "force_refresh", False))
         print("OK: aktywny access token (" + ("cache lokalny" if source == "cache" else "nowa autoryzacja") + ").")
         if args.command == "recovery":
-            result = sync_recovery(client, ActivityStore(args.data_dir), days=args.days, end=args.end_date)
+            result = HubServices(ActivityStore(args.data_dir)).sync_recovery(client, days=args.days, end=args.end_date)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 2 if result["status"] == "partial" else 0
         if args.command == "zones":
-            print(json.dumps(sync_zones(client, ActivityStore(args.data_dir)), ensure_ascii=False, indent=2))
+            print(json.dumps(HubServices(ActivityStore(args.data_dir)).sync_heart_rate_zones(client), ensure_ascii=False, indent=2))
             return 0
         if args.command == "auth":
             status, value = client.get_json("/activity-service/activity/activityTypes/simple")
@@ -278,9 +302,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "sync":
             store = ActivityStore(args.data_dir)
             print(f"Synchronizacja: {args.days} dni, pliki lokalne (prywatny magazyn).")
-            report = sync_activities(client, store, days=args.days, skip_fit=args.skip_fit,
-                                     refresh_fit=args.refresh_fit,
-                                     progress=lambda n, total: print(f"Aktywność {n}/{total}") if n == total or n % 5 == 0 else None)
+            report = HubServices(store).sync_activities(
+                client,
+                days=args.days,
+                skip_fit=args.skip_fit,
+                refresh_fit=args.refresh_fit,
+                progress=lambda n, total: print(f"Aktywność {n}/{total}") if n == total or n % 5 == 0 else None,
+            )
             write_report(args.output, report)
             print("Status:", report["status"])
             print("Aktywności:", report["counts"]["summaries_saved"],
