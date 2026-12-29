@@ -108,7 +108,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T
 }
 
+export type LoadMetric = { known_sum: number | null; known_activities: number; missing_activities: number }
+export type LoadWindow = {
+  activities: number; activity_days: number
+  training_load: LoadMetric; timer_s: LoadMetric; distance_m: LoadMetric
+}
+export type LoadRatioGroup = { acute_7d: LoadWindow; chronic_28d: LoadWindow; ratio: number | null; ratio_status: string }
+export type LoadReport = {
+  end_date: string; start_date: string; weeks: number; unknown_local_date_activities: number
+  latest: { date: string; groups: Record<string, LoadRatioGroup & { ratio_reading: string }> }
+  daily_rolling: { date: string; groups: Record<string, LoadRatioGroup> }[]
+  weekly: { week_start: string; week_end: string; window_complete: boolean; groups: Record<string, LoadWindow> }[]
+  definitions: Record<string, string>
+}
+
 export const api = {
+  load: (weeks: number) => request<LoadReport>(`/api/v1/load?weeks=${weeks}`),
   dashboard: (start: string, end: string) => request<Dashboard>(`/api/v1/dashboard?start_date=${start}&end_date=${end}`),
   activities: (params: URLSearchParams) => request<ActivityPage>(`/api/v1/activities?${params}`),
   activity: (id: string) => request<ActivityDetail>(`/api/v1/activities/${encodeURIComponent(id)}`),

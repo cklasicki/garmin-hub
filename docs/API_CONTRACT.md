@@ -76,6 +76,7 @@ przy otwarciu widoku. Synchronizację rozpoczyna wyłącznie `POST /api/v1/sync`
   Wykres dostaje najwyżej 1200 próbek. Przerwy powyżej 10 sekund są jawnie
   oznaczone, a wiele sesji nie jest sklejane w jeden dystans lub czas.
 - `POST /api/v1/sync` przyjmuje `days` (1–90, domyślnie 30) i opcjonalne `include_export`. Recovery i eksport pozostają na 1–30.
+- `GET /api/v1/load?weeks=1..52&end_date=` zwraca tylko odczyt: okna rolling 7/28 dni, tygodnie pon–niedz i iloraz 7:28 (opisowy, z `ratio_status`). Brak wartości jest `null` z powodem, nie zerem.
   Odpowiada identyfikatorem joba; `GET /api/v1/sync` zwraca etap, progress oraz
   oddzielny status aktywności, FIT, regeneracji, stref i opcjonalnego eksportu.
   Proces trzyma ten sam międzyprocesowy lock co CLI, więc refreshy nie nakładają

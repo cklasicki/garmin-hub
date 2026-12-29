@@ -120,6 +120,8 @@ tylko dla sparowanych aktywności; brakujący czas nie zostaje przypisany
 do żadnej strefy. Jednostki i semantyka wartości wymagają porównania live.
 Raporty mogą zawierać dane zdrowotne; nie publikuj ich w repozytorium.
 
+Obciążenie (WEB-022): `./garmin-hub report load --weeks 12` podaje dzienne okna rolling 7 i 28 dni, tygodnie pon–niedz oraz iloraz 7:28. Iloraz to średnie dzienne obciążenie z 7 dni podzielone przez średnie dzienne z 28 dni: wyższa wartość oznacza, że ostatni tydzień był mocniejszy niż przeciętnie w ostatnich 4 tygodniach. To opis, nie ocena ani zalecenie. Iloraz jest liczony tylko wtedy, gdy całe okno 28 dni jest w ostatniej kompletnej synchronizacji i żadna aktywność w nim nie ma brakującego obciążenia Garmin; w przeciwnym razie raport podaje powód braku. Obciążenie to wartość raportowana przez Garmin REST; jednostki wymagają porównania live. Małe grupy sportów (np. spacery) dają niestabilny iloraz.
+
 ## Aktualizacja z v0.2.0a2 – strefy tętna i tygodnie
 
 W aktywnym środowisku Python 3.12:
