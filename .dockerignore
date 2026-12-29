@@ -1,0 +1,37 @@
+# Kontekst budowy backendu. Do obrazu nie trafiają sekrety, dane osobiste ani artefakty lokalne.
+.git
+.github
+.venv
+frontend
+docs
+reports
+tests
+**/__pycache__
+**/*.py[cod]
+*.egg-info
+build
+dist
+
+# Konfiguracja i sekrety
+.env
+.env.*
+!.env.example
+classification.json
+access-token.json
+access-token.lock
+exports
+training-context.json
+
+# Dane aktywności i bazy
+*.fit
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.log
+*.log.*
+
+# Pliki budowy i dokumentacja
+backend.Dockerfile
+docker-compose.yml
+README.md
