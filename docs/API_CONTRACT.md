@@ -75,7 +75,7 @@ przy otwarciu widoku. Synchronizację rozpoczyna wyłącznie `POST /api/v1/sync`
   próbki HR/prędkości/kadencji oraz czasy stref raportowane przez Garmin.
   Wykres dostaje najwyżej 1200 próbek. Przerwy powyżej 10 sekund są jawnie
   oznaczone, a wiele sesji nie jest sklejane w jeden dystans lub czas.
-- `POST /api/v1/sync` przyjmuje `days` (1–30) i opcjonalne `include_export`.
+- `POST /api/v1/sync` przyjmuje `days` (1–90, domyślnie 30) i opcjonalne `include_export`. Recovery i eksport pozostają na 1–30.
   Odpowiada identyfikatorem joba; `GET /api/v1/sync` zwraca etap, progress oraz
   oddzielny status aktywności, FIT, regeneracji, stref i opcjonalnego eksportu.
   Proces trzyma ten sam międzyprocesowy lock co CLI, więc refreshy nie nakładają

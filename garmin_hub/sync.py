@@ -14,17 +14,35 @@ from .database import import_locked
 from .private_files import PrivateFileError
 
 
+# Zakres historii aktywności (WEB-021). Recovery i eksport pozostają na 30 dniach.
+MAX_ACTIVITY_SYNC_DAYS = 90
+
+
 def stop_after(exc: ApiError) -> bool:
     return exc.status in (401, 429, 500, 502, 503, 504) or exc.code in (
         "network_error", "network_or_tls_error", "tls_error"
     )
 
 
+def _coverage(records: list[dict], start: date, end: date, *, complete: bool) -> dict:
+    """Jawny opis pokrycia okna. Brak aktywności nie oznacza dnia bez treningu."""
+    dates = sorted({r["date"] for r in records if r.get("date")})
+    return {
+        "requested_start_date": start.isoformat(),
+        "requested_end_date": end.isoformat(),
+        "window_complete": complete,
+        "activity_days": len(dates),
+        "first_activity_date": dates[0] if dates else None,
+        "last_activity_date": dates[-1] if dates else None,
+        "note": "Pokrycie okna pobrania; nie potwierdza kompletności każdego dnia.",
+    }
+
+
 def sync_activities(client: Client, store: ActivityStore, *, days: int = 30,
                     today: date | None = None, page_size: int = PAGE_SIZE,
                     skip_fit: bool = False, refresh_fit: bool = False,
                     progress=lambda current, total: None) -> dict:
-    if not 1 <= days <= 30 or skip_fit and refresh_fit:
+    if not 1 <= days <= MAX_ACTIVITY_SYNC_DAYS or skip_fit and refresh_fit:
         raise ValueError("invalid_sync_options")
     end = today or date.today()
     start = end - timedelta(days=days - 1)
@@ -119,6 +137,7 @@ def sync_activities(client: Client, store: ActivityStore, *, days: int = 30,
             "fit_requested": not skip_fit,
             "note": "Aggregate diagnostic counts only; no activity IDs, names, GPS or measurement values.",
         }
+        report["coverage"] = _coverage(records, start, end, complete=pages.complete)
         snapshot = {"report": report, "activities": records}
         store.index(snapshot)  # Preserve raw sync evidence even if SQLite fails.
         try:
