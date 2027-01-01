@@ -122,6 +122,8 @@ Raporty mogą zawierać dane zdrowotne; nie publikuj ich w repozytorium.
 
 Obciążenie (WEB-022): `./garmin-hub report load --weeks 12` podaje dzienne okna rolling 7 i 28 dni, tygodnie pon–niedz oraz iloraz 7:28. Iloraz to średnie dzienne obciążenie z 7 dni podzielone przez średnie dzienne z 28 dni: wyższa wartość oznacza, że ostatni tydzień był mocniejszy niż przeciętnie w ostatnich 4 tygodniach. To opis, nie ocena ani zalecenie. Iloraz jest liczony tylko wtedy, gdy całe okno 28 dni jest w ostatniej kompletnej synchronizacji i żadna aktywność w nim nie ma brakującego obciążenia Garmin; w przeciwnym razie raport podaje powód braku. Obciążenie to wartość raportowana przez Garmin REST; jednostki wymagają porównania live. Małe grupy sportów (np. spacery) dają niestabilny iloraz.
 
+Efektywność biegu (WEB-023): `./garmin-hub report efficiency --weeks 12` i strona `/efficiency` pokazują wskaźnik efektywności (prędkość [m/min] / średnie tętno [bpm]) per sesja. Bieg na zewnątrz i bieżnia są liczone osobno; „bieg ogółem” to zestawienie informacyjne. Sesja wchodzi do wyniku tylko gdy ma czas ruchu co najmniej 20 min, dystans co najmniej 3 km, dokładnie jedną sesję FIT i średnie tętno; każde wykluczenie ma powód. Trend to mediana ostatnich 28 dni względem poprzednich 28 dni (w %), wymagający minimum 4 sesji w każdym oknie i pełnego okna z synchronizacji. Interwały ani jakość treningu nie są rozpoznawane; pogoda, zmęczenie i sen nie są korygowane. Wynik jest opisem, nie oceną formy.
+
 ## Aktualizacja z v0.2.0a2 – strefy tętna i tygodnie
 
 W aktywnym środowisku Python 3.12:

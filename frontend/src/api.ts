@@ -122,8 +122,32 @@ export type LoadReport = {
   definitions: Record<string, string>
 }
 
+export type EfficiencyStats = {
+  sessions: number; median_efficiency: number | null; median_speed_kmh: number | null
+  median_pace_s_per_km: number | null; median_avg_hr_bpm: number | null
+}
+export type EfficiencyScope = 'outdoor' | 'treadmill' | 'all'
+export type EfficiencyReport = {
+  end_date: string; start_date: string; weeks: number
+  criteria: { min_moving_s: number; min_distance_m: number; min_trend_samples: number; trend_days: number }
+  groups: Record<EfficiencyScope, {
+    label: string; summary: EfficiencyStats
+    trend: { recent_28d: EfficiencyStats; previous_28d: EfficiencyStats; change_pct: number | null; reason: string | null }
+    weekly: ({ week_start: string; week_end: string; window_complete: boolean } & EfficiencyStats)[]
+  }>
+  sessions: {
+    activity_id: string; local_date: string; category: string; scope: 'outdoor' | 'treadmill' | 'unspecified'
+    included: boolean; exclusion_reason: string | null; distance_km: number | null; moving_s: number | null
+    speed_kmh: number | null; pace_s_per_km: number | null; avg_hr_bpm: number | null; efficiency: number | null
+  }[]
+  exclusion_counts: Record<string, number>
+  unknown_local_date_activities: number
+  definitions: Record<string, string>
+}
+
 export const api = {
   load: (weeks: number) => request<LoadReport>(`/api/v1/load?weeks=${weeks}`),
+  efficiency: (weeks: number) => request<EfficiencyReport>(`/api/v1/running-efficiency?weeks=${weeks}`),
   dashboard: (start: string, end: string) => request<Dashboard>(`/api/v1/dashboard?start_date=${start}&end_date=${end}`),
   activities: (params: URLSearchParams) => request<ActivityPage>(`/api/v1/activities?${params}`),
   activity: (id: string) => request<ActivityDetail>(`/api/v1/activities/${encodeURIComponent(id)}`),

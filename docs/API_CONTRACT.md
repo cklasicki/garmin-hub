@@ -77,6 +77,7 @@ przy otwarciu widoku. Synchronizację rozpoczyna wyłącznie `POST /api/v1/sync`
   oznaczone, a wiele sesji nie jest sklejane w jeden dystans lub czas.
 - `POST /api/v1/sync` przyjmuje `days` (1–90, domyślnie 30) i opcjonalne `include_export`. Recovery i eksport pozostają na 1–30.
 - `GET /api/v1/load?weeks=1..52&end_date=` zwraca tylko odczyt: okna rolling 7/28 dni, tygodnie pon–niedz i iloraz 7:28 (opisowy, z `ratio_status`). Brak wartości jest `null` z powodem, nie zerem.
+- `GET /api/v1/running-efficiency?weeks=1..52&end_date=` zwraca tylko odczyt (WEB-023): `groups` dla `outdoor`, `treadmill`, `all` z tygodniami, medianami, `summary` i `trend` (`change_pct`, `reason`); `sessions` z `included` i `exclusion_reason` (np. `too_short_time`, `too_short_distance`, `missing_heart_rate`, `not_single_fit_session`, `unspecified_category`); jednostki: `speed_kmh`, `pace_s_per_km`, `efficiency` (m/min na 1 bpm). Brak wartości jest `null`.
   Odpowiada identyfikatorem joba; `GET /api/v1/sync` zwraca etap, progress oraz
   oddzielny status aktywności, FIT, regeneracji, stref i opcjonalnego eksportu.
   Proces trzyma ten sam międzyprocesowy lock co CLI, więc refreshy nie nakładają
