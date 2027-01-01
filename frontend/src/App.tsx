@@ -8,7 +8,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import EChartsReactCore from 'echarts-for-react/lib/core'
 import { BrowserRouter, Link, NavLink, Route, Routes, useParams } from 'react-router-dom'
 import { api, categoryName, distance, duration, formatDate, number, preciseDistance, preciseDuration } from './api'
-import type { Activity, ActivityDetail, ActivityPage, Dashboard, LoadReport, Settings, SyncStatus, TrainingGoal } from './api'
+import type { Activity, ActivityDetail, ActivityPage, Dashboard, EfficiencyReport, EfficiencyScope, LoadReport, Settings, SyncStatus, TrainingGoal } from './api'
 import { Badge, Button, Card } from './components/ui'
 import './App.css'
 
@@ -239,6 +239,167 @@ function LoadPage() {
   </>
 }
 
+const EFFICIENCY_SCOPES: [EfficiencyScope, string][] = [['outdoor', 'Bieg na zewnątrz'], ['treadmill', 'Bieżnia'], ['all', 'Bieg ogółem']]
+const EFFICIENCY_SCOPE_OF_SESSION: Record<EfficiencyScope, string[]> = { outdoor: ['outdoor'], treadmill: ['treadmill'], all: ['outdoor', 'treadmill'] }
+const EFFICIENCY_REASON: Record<string, string> = {
+  unspecified_category: 'kategoria biegu nieokreślona',
+  missing_time: 'brak czasu ruchu',
+  missing_distance: 'brak dystansu',
+  missing_heart_rate: 'brak średniego tętna',
+  not_single_fit_session: 'nie ma dokładnie jednej sesji FIT',
+  too_short_time: 'czas ruchu poniżej 20 min',
+  too_short_distance: 'dystans poniżej 3 km',
+}
+const TREND_REASON: Record<string, string> = {
+  incomplete_window: 'okno 56 dni nie jest w ostatniej kompletnej synchronizacji',
+  insufficient_samples: 'za mało sesji w oknie (minimum 4)',
+}
+const EFFICIENCY_DEFINITION_LABEL: Record<string, string> = {
+  efficiency: 'Wskaźnik efektywności', speed: 'Prędkość', trend: 'Trend', scopes: 'Zakresy', missing: 'Brakujące dane', limits: 'Ograniczenia',
+}
+const SESSION_TYPE: Record<string, string> = { outdoor: 'Na zewnątrz', treadmill: 'Bieżnia', unspecified: 'Nieokreślony' }
+const efficiencyText = (value: number | null) => value == null ? '—' : value.toFixed(2).replace('.', ',')
+const paceText = (seconds: number | null) => {
+  if (seconds == null) return '—'
+  const total = Math.round(seconds)
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+const speedText = (kmh: number | null, pace: number | null, unit: 'kmh' | 'pace') => unit === 'kmh'
+  ? (kmh == null ? '—' : `${number.format(kmh)} km/h`)
+  : (pace == null ? '—' : `${paceText(pace)} min/km`)
+const percentText = (value: number | null) => value == null ? '—' : `${value > 0 ? '+' : ''}${value.toFixed(1).replace('.', ',')} %`
+
+function EfficiencyPage() {
+  const [weeks, setWeeks] = useState(12)
+  const [scope, setScope] = useState<EfficiencyScope>('outdoor')
+  const [unit, setUnit] = useState<'kmh' | 'pace'>(() => {
+    try { return window.localStorage.getItem('efficiencySpeedUnit') === 'pace' ? 'pace' : 'kmh' } catch { return 'kmh' }
+  })
+  const [report, setReport] = useState<EfficiencyReport | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let active = true
+    const timer = window.setTimeout(() => {
+      setLoading(true); setError(null)
+      api.efficiency(weeks)
+        .then((result) => { if (active) setReport(result) })
+        .catch((reason: unknown) => { if (active) { setReport(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu efektywności') } })
+        .finally(() => { if (active) setLoading(false) })
+    }, 0)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [weeks, attempt])
+  const retry = useCallback(() => setAttempt((value) => value + 1), [])
+  const changeUnit = (value: 'kmh' | 'pace') => {
+    setUnit(value)
+    try { window.localStorage.setItem('efficiencySpeedUnit', value) } catch { /* storage unavailable: keep in memory */ }
+  }
+  const group = report?.groups[scope]
+  const efficiencyChart = useMemo(() => {
+    const rows = group?.weekly ?? []
+    return {
+      animationDuration: 300,
+      tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+      grid: { top: 18, left: 48, right: 16, bottom: 30 },
+      xAxis: { type: 'category', data: rows.map((row) => row.week_start), axisLabel: { color: '#89958c', fontSize: 10, hideOverlap: true } },
+      yAxis: { type: 'value', name: 'm/min na 1 bpm', scale: true, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+      series: [{
+        name: 'Mediana wskaźnika efektywności', type: 'line', connectNulls: false,
+        lineStyle: { width: 2, color: '#547e59' }, itemStyle: { color: '#547e59' },
+        data: rows.map((row) => ({
+          value: row.median_efficiency,
+          itemStyle: { color: row.window_complete ? '#547e59' : '#c9d0ca' },
+        })),
+      }],
+    }
+  }, [group])
+  const speedChart = useMemo(() => {
+    const rows = group?.weekly ?? []
+    const values = rows.map((row) => unit === 'kmh' ? row.median_speed_kmh : row.median_pace_s_per_km)
+    return {
+      animationDuration: 300,
+      tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+      grid: { top: 18, left: 48, right: 16, bottom: 30 },
+      xAxis: { type: 'category', data: rows.map((row) => row.week_start), axisLabel: { color: '#89958c', fontSize: 10, hideOverlap: true } },
+      yAxis: { type: 'value', scale: true, inverse: unit === 'pace', name: unit === 'kmh' ? 'km/h' : 'min/km',
+        axisLabel: { color: '#89958c', fontSize: 10, formatter: (value: number) => unit === 'kmh' ? String(value) : paceText(value) },
+        splitLine: { lineStyle: { color: '#f0f3f0' } } },
+      series: [{
+        name: unit === 'kmh' ? 'Mediana prędkości [km/h]' : 'Mediana tempa [min/km]', type: 'line', connectNulls: false,
+        lineStyle: { width: 2, color: '#d3a764' }, itemStyle: { color: '#d3a764' }, data: values,
+      }],
+    }
+  }, [group, unit])
+  const sessions = (report?.sessions ?? []).filter((item) => EFFICIENCY_SCOPE_OF_SESSION[scope].includes(item.scope)).slice().reverse()
+  return <>
+    <Header title="Efektywność biegu" subtitle="Prędkość przy danym tętnie w porównywalnych sesjach. To opis danych, nie ocena formy." action={
+      <div className="check-row">
+        <label>Tygodnie <select value={weeks} onChange={(event) => setWeeks(Number(event.target.value))} disabled={loading}>
+          <option value={4}>4</option><option value={12}>12</option><option value={26}>26</option><option value={52}>52</option>
+        </select></label>
+        <label>Jednostki <select value={unit} onChange={(event) => changeUnit(event.target.value as 'kmh' | 'pace')}>
+          <option value="kmh">km/h</option><option value="pace">min/km</option>
+        </select></label>
+        <label>Zakres <select value={scope} onChange={(event) => setScope(event.target.value as EfficiencyScope)}>
+          {EFFICIENCY_SCOPES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+      </div>
+    } />
+    {error && <ErrorState error={error} retry={retry} />}
+    {loading && !report && <Card><p className="muted">Wczytuję efektywność…</p></Card>}
+    {report && group && <>
+      <div className="metric-grid">
+        <MetricCard label={`Wskaźnik efektywności · ${group.label}`} value={efficiencyText(group.summary.median_efficiency)}
+          note={`mediana z ${group.summary.sessions} sesji w ${report.weeks} tyg.`} icon="⌁" tone="dark" />
+        <MetricCard label="Prędkość (mediana)" value={speedText(group.summary.median_speed_kmh, group.summary.median_pace_s_per_km, unit)}
+          note={group.summary.median_avg_hr_bpm == null ? 'brak tętna w wynikach' : `mediana tętna ${number.format(group.summary.median_avg_hr_bpm)} bpm`} icon="⇢" />
+        <MetricCard label="Zmiana w ostatnich 28 dniach" value={percentText(group.trend.change_pct)}
+          note={group.trend.reason ? (TREND_REASON[group.trend.reason] ?? group.trend.reason)
+            : `ostatnie 28 dni: ${group.trend.recent_28d.sessions} sesji · poprzednie 28 dni: ${group.trend.previous_28d.sessions}`} icon="↗" />
+      </div>
+      <div className="detail-grid">
+        <Card className="detail-chart-card">
+          <div className="panel-heading"><div><p className="eyebrow">TYGODNIE</p><h2>Wskaźnik efektywności</h2></div><span className="muted small">szare = okno niekompletne</span></div>
+          {group.weekly.some((row) => row.median_efficiency != null)
+            ? <EChartsReactCore echarts={echarts} option={efficiencyChart} style={{ height: 250 }} notMerge />
+            : <EmptyState title="Brak porównywalnych sesji" text="W wybranym zakresie nie ma sesji spełniających kryteria." />}
+        </Card>
+        <Card className="detail-chart-card">
+          <div className="panel-heading"><div><p className="eyebrow">TYGODNIE</p><h2>{unit === 'kmh' ? 'Prędkość [km/h]' : 'Tempo [min/km]'}</h2></div></div>
+          {group.weekly.some((row) => row.median_speed_kmh != null)
+            ? <EChartsReactCore echarts={echarts} option={speedChart} style={{ height: 250 }} notMerge />
+            : <EmptyState title="Brak prędkości" text="W wybranym zakresie nie ma sesji spełniających kryteria." />}
+        </Card>
+        <Card className="activity-table-card">
+          <div className="panel-heading"><div><p className="eyebrow">SESJE</p><h2>{group.label}</h2></div><span className="muted small">{sessions.length} sesji w zakresie</span></div>
+          {sessions.length
+            ? <div className="table-scroll"><table><thead><tr><th>Data</th><th>Typ</th><th>Dystans [km]</th><th>Czas ruchu</th><th>{unit === 'kmh' ? 'Prędkość [km/h]' : 'Tempo [min/km]'}</th><th>Średnie tętno [bpm]</th><th>Wskaźnik efektywności</th><th>Uwzględniona w wyniku</th><th>Powód wykluczenia</th></tr></thead>
+              <tbody>{sessions.map((item) => <tr key={item.activity_id}>
+                <td><Link to={`/activities/${item.activity_id}`}>{formatDate(item.local_date)}</Link></td>
+                <td>{SESSION_TYPE[item.scope] ?? item.scope}</td>
+                <td>{item.distance_km == null ? '—' : number.format(item.distance_km)}</td>
+                <td>{item.moving_s == null ? '—' : preciseDuration(item.moving_s)}</td>
+                <td>{unit === 'kmh' ? (item.speed_kmh == null ? '—' : number.format(item.speed_kmh)) : paceText(item.pace_s_per_km)}</td>
+                <td>{item.avg_hr_bpm == null ? '—' : number.format(item.avg_hr_bpm)}</td>
+                <td>{efficiencyText(item.efficiency)}</td>
+                <td>{item.included ? 'tak' : 'nie'}</td>
+                <td>{item.exclusion_reason ? (EFFICIENCY_REASON[item.exclusion_reason] ?? item.exclusion_reason) : '—'}</td>
+              </tr>)}</tbody></table></div>
+            : <EmptyState title="Brak sesji" text="Brak biegów w wybranym zakresie dat." />}
+        </Card>
+        <Card className="fit-source-card">
+          <div className="panel-heading"><div><p className="eyebrow">JAK CZYTAĆ</p><h2>Definicje i kryteria</h2></div></div>
+          <p className="data-note"><b>Kryteria porównywalności:</b> czas ruchu co najmniej {Math.round(report.criteria.min_moving_s / 60)} min, dystans co najmniej {(report.criteria.min_distance_m / 1000).toFixed(0)} km, dokładnie jedna sesja FIT, obecne tętno.</p>
+          {Object.entries(report.definitions).map(([key, text]) => <p className="data-note" key={key}><b>{EFFICIENCY_DEFINITION_LABEL[key] ?? key}:</b> {text}</p>)}
+          {Object.keys(report.exclusion_counts).length > 0 && <p className="data-note"><b>Wykluczone w zakresie dat:</b> {Object.entries(report.exclusion_counts).map(([key, count]) => `${EFFICIENCY_REASON[key] ?? key}: ${count}`).join('; ')}.</p>}
+          {report.unknown_local_date_activities > 0 && <p className="data-note">Aktywności bez daty lokalnej (poza wynikami): {report.unknown_local_date_activities}.</p>}
+        </Card>
+      </div>
+    </>}
+  </>
+}
+
 function MetricCard({ label, value, note, icon, tone }: { label: string; value: string; note: string; icon: string; tone?: 'dark' }) {
   return <Card className={`metric-card ${tone === 'dark' ? 'metric-primary' : ''}`}><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><span className="metric-note">{note}</span><span className="metric-icon" aria-hidden="true">{icon}</span></Card>
 }
@@ -401,7 +562,7 @@ function SettingsPage() {
 function SettingRow({ label, value, good }: { label: string; value: string; good?: boolean }) { return <div className="setting-row"><span>{label}</span><span className="setting-value"><i className={good ? 'setting-dot good' : 'setting-dot'} />{value}</span></div> }
 
 function AppLayout() {
-  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink><NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Plan treningowy</NavLink><NavLink to="/load" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Obciążenie</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><span className="mobile-actions"><NavLink to="/plan">Plan</NavLink><NavLink to="/settings">⚙</NavLink></span></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/load" element={<LoadPage />} /><Route path="/plan" element={<Suspense fallback={<Header title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><Header title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub <b>v0.3</b></span><span>FastAPI · React · SQLite · lokalnie</span></footer></main></div>
+  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink><NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Plan treningowy</NavLink><NavLink to="/load" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Obciążenie</NavLink><NavLink to="/efficiency" className={({ isActive }) => isActive ? 'active' : ''}><span>⇢</span>Efektywność</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><span className="mobile-actions"><NavLink to="/plan">Plan</NavLink><NavLink to="/settings">⚙</NavLink></span></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/load" element={<LoadPage />} /><Route path="/efficiency" element={<EfficiencyPage />} /><Route path="/plan" element={<Suspense fallback={<Header title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><Header title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub <b>v0.3</b></span><span>FastAPI · React · SQLite · lokalnie</span></footer></main></div>
 }
 
 function App() { return <BrowserRouter><AppLayout /></BrowserRouter> }
