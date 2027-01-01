@@ -538,8 +538,8 @@ const recoveryValue = (key: string, value: number | null) => {
 const recoveryChartBase = {
   animationDuration: 300,
   tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
-  grid: { top: 30, left: 48, right: 16, bottom: 30 },
-  legend: { top: 0, textStyle: { color: '#89958c', fontSize: 10 } },
+  grid: { top: 44, left: 8, right: 16, bottom: 12, containLabel: true },
+  legend: { type: 'scroll' as const, top: 0, left: 0, right: 0, textStyle: { color: '#89958c', fontSize: 10 } },
 }
 
 function RecoveryPage() {
