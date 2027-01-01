@@ -162,9 +162,9 @@ def main(argv: list[str] | None = None) -> int:
     recovery = commands.add_parser("recovery", help="Dane regeneracyjne Garmin")
     recovery.add_argument("--data-dir", type=Path, default=default_data_dir())
     rcmd = recovery.add_subparsers(dest="recovery_command", required=True)
-    for name in ("sync", "status", "daily"):
+    for name in ("sync", "status", "daily", "dashboard"):
         r = rcmd.add_parser(name)
-        r.add_argument("--days", type=positive_days, default=7 if name == "daily" else 30)
+        r.add_argument("--days", type=positive_days, default=7 if name in ("daily", "dashboard") else 30)
         r.add_argument("--end-date", type=date.fromisoformat)
     export = commands.add_parser("export", help="Prywatny eksport danych do ręcznego udostępnienia")
     export.add_argument("--data-dir", type=Path, default=default_data_dir())
@@ -196,7 +196,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "recovery" and args.recovery_command != "sync":
             services = HubServices(ActivityStore(args.data_dir))
-            result = services.recovery_status(args.days, args.end_date) if args.recovery_command == "status" else services.recovery_daily(args.days, args.end_date)
+            if args.recovery_command == "dashboard":
+                result = services.recovery_dashboard(args.days, args.end_date)
+            else:
+                result = services.recovery_status(args.days, args.end_date) if args.recovery_command == "status" else services.recovery_daily(args.days, args.end_date)
             print(json.dumps(result,
                              ensure_ascii=False, indent=2, allow_nan=False))
             return 0
