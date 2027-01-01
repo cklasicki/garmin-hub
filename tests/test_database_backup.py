@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import sqlite3
+import stat
 import tempfile
 import unittest
 
@@ -49,6 +50,25 @@ class DatabaseBackupTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT category FROM activities WHERE activity_id='synthetic-1'").fetchone()[0], "crossfit")
             self.assertEqual(db.execute("SELECT timer_s FROM fit_sessions WHERE activity_id='synthetic-1'").fetchone()[0], 1800)
             self.assertEqual(db.execute("SELECT metrics_json FROM wellness_daily WHERE local_date='2026-12-28'").fetchone()[0], '{"steps":1234}')
+
+    def test_backup_directory_is_private_and_backups_stay_inside_it(self):
+        report = backup_database(self.store)
+        backup_dir = self.store.root / "backups"
+        self.assertEqual(stat.S_IMODE(backup_dir.stat().st_mode), 0o700)
+        backup = Path(report["path"])
+        self.assertEqual(backup.parent, backup_dir)
+        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
+        self.assertEqual(sorted(p.name for p in self.store.root.iterdir() if p.name.startswith("training-")), [])
+        leftovers = [p for p in backup_dir.iterdir() if p.name.startswith(".backup-")]
+        self.assertEqual(leftovers, [])
+
+    def test_backup_refuses_loose_backup_directory(self):
+        backup_dir = self.store.root / "backups"
+        backup_dir.mkdir(mode=0o700, parents=True)
+        os.chmod(backup_dir, 0o755)
+        with self.assertRaises(PrivateFileError):
+            backup_database(self.store)
+        self.assertEqual(list(backup_dir.glob("training-*.sqlite3")), [])
 
     def test_invalid_or_wrong_schema_backup_is_rejected_without_change(self):
         report = backup_database(self.store)

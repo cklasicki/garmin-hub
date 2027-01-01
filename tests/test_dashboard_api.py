@@ -14,7 +14,9 @@ from garmin_hub.database import connection, import_cache
 from garmin_hub.private_files import PrivateFileError
 from garmin_hub.services import HubServices
 from garmin_hub.sync_orchestration import SyncOrchestrator
-from garmin_hub.web_api import create_app
+from garmin_hub.web_api import PRODUCTION_HOSTS, create_app
+
+TEST_HOSTS = PRODUCTION_HOSTS | {"testserver"}  # test-only host, never in production
 
 
 def seed_data(store: ActivityStore) -> None:
@@ -52,7 +54,7 @@ class DashboardApiTests(unittest.TestCase):
         self.data_dir = Path(self.tmp.name) / "data"
         self.store = ActivityStore(self.data_dir)
         seed_data(self.store)
-        self.app = create_app(self.data_dir, Path(self.tmp.name) / "no-front-end")
+        self.app = create_app(self.data_dir, Path(self.tmp.name) / "no-front-end", allowed_hosts=TEST_HOSTS)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -122,7 +124,7 @@ class DashboardApiTests(unittest.TestCase):
         (frontend / "assets").mkdir(parents=True)
         (frontend / "index.html").write_text("<main>dashboard bundle</main>", encoding="utf-8")
         (frontend / "assets" / "app.js").write_text("console.log('app')", encoding="utf-8")
-        self.app = create_app(self.data_dir, frontend)
+        self.app = create_app(self.data_dir, frontend, allowed_hosts=TEST_HOSTS)
         self.assertIn("dashboard bundle", self.request("GET", "/").text)
         self.assertIn("dashboard bundle", self.request("GET", "/activities/1002").text)
         self.assertEqual(self.request("GET", "/assets/app.js").status_code, 200)
