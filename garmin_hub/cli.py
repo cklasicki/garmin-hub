@@ -156,6 +156,9 @@ def main(argv: list[str] | None = None) -> int:
     efficiency = report_commands.add_parser("efficiency", help="Efektywność biegu: prędkość przy tętnie, sesje porównywalne")
     efficiency.add_argument("--weeks", type=int, default=12)
     efficiency.add_argument("--end-date", type=date.fromisoformat)
+    decoupling = report_commands.add_parser("decoupling", help="Dekuplaż tlenowy: spadek efektywności w drugiej połowie sesji")
+    decoupling.add_argument("--weeks", type=int, default=12)
+    decoupling.add_argument("--end-date", type=date.fromisoformat)
     recovery = commands.add_parser("recovery", help="Dane regeneracyjne Garmin")
     recovery.add_argument("--data-dir", type=Path, default=default_data_dir())
     rcmd = recovery.add_subparsers(dest="recovery_command", required=True)
@@ -198,6 +201,10 @@ def main(argv: list[str] | None = None) -> int:
                              ensure_ascii=False, indent=2, allow_nan=False))
             return 0
         if args.command == "report":
+            if args.report_command == "decoupling":
+                print(json.dumps(HubServices(ActivityStore(args.data_dir)).aerobic_decoupling(args.weeks, args.end_date),
+                                 ensure_ascii=False, indent=2))
+                return 0
             if args.report_command == "efficiency":
                 print(json.dumps(HubServices(ActivityStore(args.data_dir)).running_efficiency(args.weeks, args.end_date),
                                  ensure_ascii=False, indent=2))
