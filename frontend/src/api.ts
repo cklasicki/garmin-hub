@@ -163,10 +163,26 @@ export type DecouplingReport = {
   definitions: Record<string, string>
 }
 
+export type RecoveryMetric = {
+  key: string; label: string; source: string; field: string; unit: string; series: string
+  window_days: number; known_days: number; missing_days: number
+  mean: number | null; latest: number | null; latest_date: string | null
+}
+export type RecoveryDashboard = {
+  start_date: string; end_date: string; days: number
+  last_sync_utc: string | null
+  last_sync_chunks: { source: string; status: string; chunks: number }[]
+  metrics: RecoveryMetric[]
+  daily: { date: string; values: Record<string, number | null> }[]
+  vo2max_points: { date: string; series: string; value: number }[]
+  definitions: Record<string, string>
+}
+
 export const api = {
   load: (weeks: number) => request<LoadReport>(`/api/v1/load?weeks=${weeks}`),
   efficiency: (weeks: number) => request<EfficiencyReport>(`/api/v1/running-efficiency?weeks=${weeks}`),
   decoupling: (weeks: number) => request<DecouplingReport>(`/api/v1/aerobic-decoupling?weeks=${weeks}`),
+  recoveryDashboard: (days: number) => request<RecoveryDashboard>(`/api/v1/recovery/dashboard?days=${days}`),
   dashboard: (start: string, end: string) => request<Dashboard>(`/api/v1/dashboard?start_date=${start}&end_date=${end}`),
   activities: (params: URLSearchParams) => request<ActivityPage>(`/api/v1/activities?${params}`),
   activity: (id: string) => request<ActivityDetail>(`/api/v1/activities/${encodeURIComponent(id)}`),

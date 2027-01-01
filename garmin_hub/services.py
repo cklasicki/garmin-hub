@@ -19,6 +19,7 @@ from .running_efficiency import efficiency_report
 from .aerobic_decoupling import decoupling_report
 from .recovery import recovery_daily, recovery_status, trend_report
 from .recovery import sync_recovery
+from .recovery_dashboard import recovery_dashboard
 from .sync import sync_activities
 from .training_analytics import (
     compare_zones,
@@ -104,6 +105,11 @@ class HubServices:
         if not 1 <= days <= 30:
             raise ValueError("days_out_of_range")
         return recovery_daily(self.store, days, end=end)
+
+    def recovery_dashboard(self, days: int = 7, end: date | None = None) -> dict:
+        if not 1 <= days <= 30:
+            raise ValueError("days_out_of_range")
+        return recovery_dashboard(self.store, days=days, end=end)
 
     def recovery_trends(self, end: date | None = None) -> dict:
         return trend_report(self.store, end=end)

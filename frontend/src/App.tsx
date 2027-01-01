@@ -8,7 +8,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import EChartsReactCore from 'echarts-for-react/lib/core'
 import { BrowserRouter, Link, NavLink, Route, Routes, useParams } from 'react-router-dom'
 import { api, categoryName, distance, duration, formatDate, number, preciseDistance, preciseDuration } from './api'
-import type { Activity, ActivityDetail, ActivityPage, Dashboard, DecouplingReport, EfficiencyReport, EfficiencyScope, LoadReport, Settings, SyncStatus, TrainingGoal } from './api'
+import type { Activity, ActivityDetail, ActivityPage, Dashboard, DecouplingReport, EfficiencyReport, EfficiencyScope, RecoveryDashboard, RecoveryMetric, LoadReport, Settings, SyncStatus, TrainingGoal } from './api'
 import { Badge, Button, Card } from './components/ui'
 import './App.css'
 
@@ -521,6 +521,134 @@ function DecouplingPage() {
   </>
 }
 
+const RECOVERY_SOURCE: Record<string, string> = {
+  hrv: 'HRV', sleep: 'Sen', daily_summary: 'Podsumowanie dnia', body_battery: 'Body Battery', stress: 'Stres', vo2max: 'VO2max',
+}
+const RECOVERY_DAILY_COLUMNS: [string, string][] = [
+  ['hrv_night_ms', 'HRV nocne [ms]'], ['hrv_weekly_ms', 'HRV tygodniowe [ms]'],
+  ['hrv_baseline_low_ms', 'Baseline HRV dolna [ms]'], ['hrv_baseline_upper_ms', 'Baseline HRV górna [ms]'],
+  ['sleep_s', 'Sen [h]'], ['sleep_score', 'Wynik snu'], ['resting_hr_bpm', 'Tętno spoczynkowe [bpm]'],
+  ['body_battery_charged', 'Body Battery naładowanie'], ['body_battery_drained', 'Body Battery rozładowanie'],
+  ['stress_avg', 'Średni stres'],
+]
+const recoveryValue = (key: string, value: number | null) => {
+  if (value == null) return '—'
+  return key === 'sleep_s' ? (value / 3600).toFixed(1).replace('.', ',') : number.format(value)
+}
+const recoveryChartBase = {
+  animationDuration: 300,
+  tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+  grid: { top: 30, left: 48, right: 16, bottom: 30 },
+  legend: { top: 0, textStyle: { color: '#89958c', fontSize: 10 } },
+}
+
+function RecoveryPage() {
+  const [days, setDays] = useState(7)
+  const [report, setReport] = useState<RecoveryDashboard | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let active = true
+    const timer = window.setTimeout(() => {
+      setLoading(true); setError(null)
+      api.recoveryDashboard(days)
+        .then((result) => { if (active) setReport(result) })
+        .catch((reason: unknown) => { if (active) { setReport(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu regeneracji') } })
+        .finally(() => { if (active) setLoading(false) })
+    }, 0)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [days, attempt])
+  const retry = useCallback(() => setAttempt((value) => value + 1), [])
+  const dates = useMemo(() => (report?.daily ?? []).map((row) => row.date), [report])
+  const series = (key: string, scale = 1) => (report?.daily ?? []).map((row) => row.values[key] == null ? null : Number(row.values[key]) / scale)
+  const chart = (name: string, lines: { label: string; data: (number | null)[]; color: string; dashed?: boolean }[], unit: string) => ({
+    ...recoveryChartBase,
+    xAxis: { type: 'category', data: dates, axisLabel: { color: '#89958c', fontSize: 10, hideOverlap: true } },
+    yAxis: { type: 'value', name: unit, scale: true, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+    series: lines.map((line) => ({ name: line.label, type: 'line', connectNulls: false, showSymbol: true, symbolSize: 5,
+      lineStyle: { width: 2, color: line.color, type: line.dashed ? 'dashed' : 'solid' }, itemStyle: { color: line.color }, data: line.data })),
+    title: { text: name, show: false },
+  })
+  const hrvOption = chart('HRV', [
+    { label: 'HRV nocne [ms]', data: series('hrv_night_ms'), color: '#547e59' },
+    { label: 'HRV tygodniowe [ms]', data: series('hrv_weekly_ms'), color: '#8fb996' },
+    { label: 'Baseline dolna', data: series('hrv_baseline_low_ms'), color: '#c9d0ca', dashed: true },
+    { label: 'Baseline górna', data: series('hrv_baseline_upper_ms'), color: '#c9d0ca', dashed: true },
+  ], 'ms')
+  const sleepOption = chart('Sen', [
+    { label: 'Czas snu [h]', data: series('sleep_s', 3600), color: '#3f6f8f' },
+  ], 'h')
+  const batteryOption = chart('Body Battery', [
+    { label: 'Naładowanie', data: series('body_battery_charged'), color: '#547e59' },
+    { label: 'Rozładowanie', data: series('body_battery_drained'), color: '#d3a764' },
+  ], 'pkt')
+  const stressOption = chart('Stres', [
+    { label: 'Średni stres', data: series('stress_avg'), color: '#b8736a' },
+  ], 'pkt')
+  const metricByKey = (key: string) => report?.metrics.find((m) => m.key === key)
+  const card = (key: string, label: string, value: (m: RecoveryMetric) => string) => {
+    const m = metricByKey(key)
+    return <MetricCard key={key} label={label} value={m ? value(m) : '—'}
+      note={m ? `${m.known_days} z ${m.window_days} dni · ${RECOVERY_SOURCE[m.source] ?? m.source}` : 'brak danych'} icon="♥" />
+  }
+  const hasAny = report?.metrics.some((m) => m.known_days > 0)
+  return <>
+    <Header title="Regeneracja" subtitle="Wartości Garmin z lokalnej bazy, z pokryciem dni. Brak pomiaru to brak, nie zero. To opis, nie ocena gotowości." action={
+      <label className="check-row">Dni <select value={days} onChange={(event) => setDays(Number(event.target.value))} disabled={loading}>
+        <option value={7}>7</option><option value={30}>30</option>
+      </select></label>
+    } />
+    {error && <ErrorState error={error} retry={retry} />}
+    {loading && !report && <Card><p className="muted">Wczytuję regenerację…</p></Card>}
+    {report && <>
+      {!hasAny && <Card><EmptyState title="Brak danych regeneracji" text="W wybranym oknie nie ma zapisanych wartości. Uruchom synchronizację regeneracji." /></Card>}
+      <div className="metric-grid">
+        {card('hrv_night_ms', 'HRV nocne · średnia', (m) => `${number.format(m.mean ?? 0)} ms`)}
+        {card('sleep_s', 'Sen · średnia', (m) => m.mean == null ? '—' : `${(m.mean / 3600).toFixed(1).replace('.', ',')} h`)}
+        {card('resting_hr_bpm', 'Tętno spoczynkowe · średnia', (m) => m.mean == null ? '—' : `${number.format(m.mean)} bpm`)}
+        {card('body_battery_charged', 'Body Battery · naładowanie', (m) => m.mean == null ? '—' : number.format(m.mean))}
+        {card('stress_avg', 'Stres · średni', (m) => m.mean == null ? '—' : number.format(m.mean))}
+      </div>
+      <div className="detail-grid">
+        <Card className="detail-chart-card">
+          <div className="panel-heading"><div><p className="eyebrow">HRV</p><h2>HRV i baseline Garmin</h2></div><span className="muted small">przerwy = brak pomiaru</span></div>
+          <EChartsReactCore echarts={echarts} option={hrvOption} style={{ height: 250 }} notMerge />
+        </Card>
+        <Card className="detail-chart-card">
+          <div className="panel-heading"><div><p className="eyebrow">SEN</p><h2>Czas snu</h2></div></div>
+          <EChartsReactCore echarts={echarts} option={sleepOption} style={{ height: 250 }} notMerge />
+        </Card>
+        <Card className="detail-chart-card">
+          <div className="panel-heading"><div><p className="eyebrow">BODY BATTERY</p><h2>Naładowanie i rozładowanie</h2></div></div>
+          <EChartsReactCore echarts={echarts} option={batteryOption} style={{ height: 250 }} notMerge />
+        </Card>
+        <Card className="detail-chart-card">
+          <div className="panel-heading"><div><p className="eyebrow">STRES</p><h2>Średni poziom stresu</h2></div></div>
+          <EChartsReactCore echarts={echarts} option={stressOption} style={{ height: 250 }} notMerge />
+        </Card>
+        <Card className="activity-table-card">
+          <div className="panel-heading"><div><p className="eyebrow">DZIENNIE</p><h2>Wartości dzień po dniu</h2></div><span className="muted small">— = brak pomiaru</span></div>
+          <div className="table-scroll"><table><thead><tr><th>Data</th>{RECOVERY_DAILY_COLUMNS.map(([, label]) => <th key={label}>{label}</th>)}</tr></thead>
+            <tbody>{[...report.daily].reverse().map((row) => <tr key={row.date}><td>{formatDate(row.date)}</td>
+              {RECOVERY_DAILY_COLUMNS.map(([key]) => <td key={key}>{recoveryValue(key, row.values[key] ?? null)}</td>)}</tr>)}</tbody></table></div>
+          {report.vo2max_points.length > 0 && <>
+            <p className="data-note"><b>VO2max</b> (osobno dla każdego sportu, bez mieszania kanałów):</p>
+            <div className="table-scroll"><table><thead><tr><th>Data</th><th>Kanał</th><th>VO2max [ml/kg/min]</th></tr></thead>
+              <tbody>{[...report.vo2max_points].reverse().map((point) => <tr key={`${point.date}-${point.series}`}><td>{formatDate(point.date)}</td><td>{point.series}</td><td>{number.format(point.value)}</td></tr>)}</tbody></table></div>
+          </>}
+        </Card>
+        <Card className="fit-source-card">
+          <div className="panel-heading"><div><p className="eyebrow">ŹRÓDŁA</p><h2>Ostatnia synchronizacja</h2></div></div>
+          <p className="data-note">{report.last_sync_utc ? `Ostatni przebieg: ${report.last_sync_utc}` : 'Brak zapisanego przebiegu synchronizacji regeneracji.'}</p>
+          {report.last_sync_chunks.map((item) => <p className="data-note" key={`${item.source}-${item.status}`}><b>{RECOVERY_SOURCE[item.source] ?? item.source}:</b> {item.status} ({item.chunks})</p>)}
+          {Object.entries(report.definitions).map(([key, text]) => <p className="data-note" key={key}><b>{key}:</b> {text}</p>)}
+        </Card>
+      </div>
+    </>}
+  </>
+}
+
 function MetricCard({ label, value, note, icon, tone }: { label: string; value: string; note: string; icon: string; tone?: 'dark' }) {
   return <Card className={`metric-card ${tone === 'dark' ? 'metric-primary' : ''}`}><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><span className="metric-note">{note}</span><span className="metric-icon" aria-hidden="true">{icon}</span></Card>
 }
@@ -683,7 +811,7 @@ function SettingsPage() {
 function SettingRow({ label, value, good }: { label: string; value: string; good?: boolean }) { return <div className="setting-row"><span>{label}</span><span className="setting-value"><i className={good ? 'setting-dot good' : 'setting-dot'} />{value}</span></div> }
 
 function AppLayout() {
-  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink><NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Plan treningowy</NavLink><NavLink to="/load" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Obciążenie</NavLink><NavLink to="/efficiency" className={({ isActive }) => isActive ? 'active' : ''}><span>⇢</span>Efektywność</NavLink><NavLink to="/decoupling" className={({ isActive }) => isActive ? 'active' : ''}><span>◐</span>Dekuplaż</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><span className="mobile-actions"><NavLink to="/plan">Plan</NavLink><NavLink to="/settings">⚙</NavLink></span></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/load" element={<LoadPage />} /><Route path="/efficiency" element={<EfficiencyPage />} /><Route path="/decoupling" element={<DecouplingPage />} /><Route path="/plan" element={<Suspense fallback={<Header title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><Header title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub <b>v0.3</b></span><span>FastAPI · React · SQLite · lokalnie</span></footer></main></div>
+  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink><NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Plan treningowy</NavLink><NavLink to="/load" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Obciążenie</NavLink><NavLink to="/efficiency" className={({ isActive }) => isActive ? 'active' : ''}><span>⇢</span>Efektywność</NavLink><NavLink to="/decoupling" className={({ isActive }) => isActive ? 'active' : ''}><span>◐</span>Dekuplaż</NavLink><NavLink to="/recovery" className={({ isActive }) => isActive ? 'active' : ''}><span>♥</span>Regeneracja</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><span className="mobile-actions"><NavLink to="/plan">Plan</NavLink><NavLink to="/settings">⚙</NavLink></span></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/load" element={<LoadPage />} /><Route path="/efficiency" element={<EfficiencyPage />} /><Route path="/decoupling" element={<DecouplingPage />} /><Route path="/recovery" element={<RecoveryPage />} /><Route path="/plan" element={<Suspense fallback={<Header title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><Header title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub <b>v0.3</b></span><span>FastAPI · React · SQLite · lokalnie</span></footer></main></div>
 }
 
 function App() { return <BrowserRouter><AppLayout /></BrowserRouter> }
