@@ -145,9 +145,28 @@ export type EfficiencyReport = {
   definitions: Record<string, string>
 }
 
+export type DecouplingStats = { sessions: number; median_decoupling_pct: number | null }
+export type DecouplingReport = {
+  end_date: string; start_date: string; weeks: number
+  criteria: { min_moving_s: number; max_sample_gap_s: number; min_coverage: number; min_week_samples: number }
+  groups: Record<EfficiencyScope, {
+    label: string; summary: DecouplingStats
+    weekly: ({ week_start: string; week_end: string; window_complete: boolean; reason: string | null } & DecouplingStats)[]
+  }>
+  sessions: {
+    activity_id: string; local_date: string; category: string; scope: 'outdoor' | 'treadmill' | 'unspecified'
+    moving_s: number | null; samples: number; first_half_efficiency: number | null; second_half_efficiency: number | null
+    decoupling_pct: number | null; included: boolean; exclusion_reason: string | null
+  }[]
+  exclusion_counts: Record<string, number>
+  unknown_local_date_activities: number
+  definitions: Record<string, string>
+}
+
 export const api = {
   load: (weeks: number) => request<LoadReport>(`/api/v1/load?weeks=${weeks}`),
   efficiency: (weeks: number) => request<EfficiencyReport>(`/api/v1/running-efficiency?weeks=${weeks}`),
+  decoupling: (weeks: number) => request<DecouplingReport>(`/api/v1/aerobic-decoupling?weeks=${weeks}`),
   dashboard: (start: string, end: string) => request<Dashboard>(`/api/v1/dashboard?start_date=${start}&end_date=${end}`),
   activities: (params: URLSearchParams) => request<ActivityPage>(`/api/v1/activities?${params}`),
   activity: (id: string) => request<ActivityDetail>(`/api/v1/activities/${encodeURIComponent(id)}`),

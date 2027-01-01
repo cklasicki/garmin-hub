@@ -354,6 +354,13 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
         except PrivateFileError:
             raise HTTPException(status_code=503, detail="Lokalne dane są niedostępne lub wymagają sprawdzenia.") from None
 
+    @app.get("/api/v1/aerobic-decoupling", tags=["analytics"])
+    def aerobic_decoupling(weeks: int = Query(default=12, ge=1, le=52), end_date: date | None = None) -> dict:
+        try:
+            return services.aerobic_decoupling(weeks, end_date)
+        except PrivateFileError:
+            raise HTTPException(status_code=503, detail="Lokalne dane są niedostępne lub wymagają sprawdzenia.") from None
+
     @app.get("/api/v1/dashboard", tags=["dashboard"])
     def dashboard(start_date: date | None = None, end_date: date | None = None) -> dict:
         end = end_date or today_local()
