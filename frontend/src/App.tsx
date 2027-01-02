@@ -702,7 +702,7 @@ function ZoneConfigChart({ profile }: { profile: ZoneSnapshot }) {
       xAxis: { type: 'value', min: axisMin, max: axisMax, name: 'bpm', nameTextStyle: { color: '#89958c', fontSize: 10 }, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
       yAxis: { type: 'category', inverse: true, data: ZONE_ROWS.map((label, index) => `${label} – ${ZONE_NAMES[index]}`), axisLabel: { color: '#405347', fontSize: 11, fontWeight: 700 }, axisTick: { show: false }, axisLine: { show: false } },
       series: [
-        { name: 'offset', type: 'bar', stack: 'obecne', silent: true, itemStyle: { color: 'transparent' }, data: floors.map((floor) => floor - axisMin) },
+        { name: 'offset', type: 'bar', stack: 'obecne', silent: true, itemStyle: { color: 'transparent' }, data: floors },
         { name: 'Obecne', type: 'bar', stack: 'obecne', barMaxWidth: 16,
           label: { show: true, position: 'right', color: '#405347', fontSize: 11, formatter: (raw: unknown) => rangeText((raw as { dataIndex: number }).dataIndex) },
           data: floors.map((floor, index) => ({ value: (uppers[index] ?? axisMax) - floor + (uppers[index] == null ? 0 : 1), itemStyle: { color: ZONE_COLORS[index], borderRadius: 6 } })) },
@@ -800,7 +800,7 @@ function zoneBounds(snapshot: ZoneSnapshot | null, index: number): string | null
 
 // Row geometry shared by the HTML label column and the ECharts grid, so each link sits beside its bar.
 const ZONE_ROW_PX = 34
-const ZONE_GRID_TOP = 8
+const ZONE_GRID_TOP = 40
 const ZONE_GRID_BOTTOM = 24
 
 function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
@@ -816,11 +816,12 @@ function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
         return `${ZONE_SECONDS[point.seriesIndex][1]} – ${ZONE_NAMES[point.seriesIndex]}: ${bounds ?? 'granice nieznane'}<br/>${number.format(point.value)} min`
       },
     },
+    legend: { top: 0, left: 0, itemGap: 14, itemWidth: 12, itemHeight: 12, icon: 'roundRect', textStyle: { color: '#5b6a60', fontSize: 11 }, data: ZONE_SECONDS.map(([, label], index) => `${label} – ${ZONE_NAMES[index]}`) },
     grid: { top: ZONE_GRID_TOP, left: 8, right: 16, bottom: ZONE_GRID_BOTTOM, containLabel: false },
     xAxis: { type: 'value', name: 'minuty w strefach', nameTextStyle: { color: '#89958c', fontSize: 10 }, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
     yAxis: { type: 'category', data: rows.map((row) => row.activity_id), axisLabel: { show: false }, axisTick: { show: false }, axisLine: { show: false } },
     series: ZONE_SECONDS.map(([key, label], index) => ({
-      name: label, type: 'bar', stack: 'zones', barMaxWidth: 18,
+      name: `${label} – ${ZONE_NAMES[index]}`, type: 'bar', stack: 'zones', barMaxWidth: 18,
       itemStyle: { color: ZONE_COLORS[index], borderColor: '#fff', borderWidth: 1 },
       data: rows.map((row) => {
         const seconds = row.garmin_reported.zones_s[key]
@@ -835,7 +836,6 @@ function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
   const labelled = [...rows].reverse()
   return <div className="zone-bands">
     <p className="data-note"><b>Granice stref</b> {reference ? ZONE_SECONDS.map(([, label], index) => `${label.replace('Strefa ', 'Z')} ${zoneBounds(reference, index)}`).join(' · ') : 'nieznane: brak konfiguracji w czasie aktywności'}</p>
-    <div className="zone-time-legend">{ZONE_SECONDS.map(([, label], index) => <span key={label}><i style={{ background: ZONE_COLORS[index] }} />{label} – {ZONE_NAMES[index]}</span>)}</div>
     <div className="zone-time-chart" style={{ height }}>
       <div className="zone-time-labels" style={{ paddingTop: ZONE_GRID_TOP, paddingBottom: ZONE_GRID_BOTTOM }}>
         {labelled.map((item) => <Link key={item.activity_id} className="zone-link zone-time-label" style={{ height: ZONE_ROW_PX }} to={`/activities/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)} · {categoryName(item.category)}</Link>)}
@@ -843,7 +843,7 @@ function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
       <EChartsReactCore echarts={echarts} option={option} style={{ height }} notMerge
         onEvents={{ click: (params: unknown) => navigate(`/activities/${encodeURIComponent(rows[(params as { dataIndex: number }).dataIndex].activity_id)}`) }} />
     </div>
-    <p className="muted small">Kliknij datę lub typ, albo słupek, aby otworzyć aktywność. Najechanie na segment pokazuje zakres bpm strefy i czas.</p>
+    <p className="muted small">Kliknij pozycję legendy, aby włączyć lub wyłączyć strefę. Kliknij datę, typ lub słupek, aby otworzyć aktywność.</p>
   </div>
 }
 
