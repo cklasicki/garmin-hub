@@ -6,7 +6,7 @@ import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import EChartsReactCore from 'echarts-for-react/lib/core'
-import { BrowserRouter, Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Route, Routes, useParams } from 'react-router-dom'
 import { api, categoryName, distance, duration, formatDate, number, preciseDistance, preciseDuration } from './api'
 import type { Activity, ActivityDetail, ActivityPage, Dashboard, DecouplingReport, EfficiencyReport, EfficiencyScope, RecoveryDashboard, RecoveryMetric, LoadReport, Settings, SyncStatus, TrainingGoal, ZoneActivity, ZoneQuality, ZoneSnapshot } from './api'
 import { Badge, Button, Card } from './components/ui'
@@ -795,41 +795,29 @@ function zoneBounds(snapshot: ZoneSnapshot | null, index: number): string | null
 }
 
 function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
-  const navigate = useNavigate()
   const rows = useMemo(() => items.filter((item) => (item.garmin_reported.total_s ?? 0) > 0).slice().reverse(), [items])
-  const reference = rows.find((item) => item.zone_reference.snapshot)?.zone_reference.snapshot ?? null
-  const option = useMemo(() => ({
-    animationDuration: 300,
-    tooltip: {
-      trigger: 'item',
-      backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' },
-      formatter: (raw: unknown) => {
-        const point = raw as { seriesIndex: number; dataIndex: number; value: number }
-        const row = rows[point.dataIndex]
-        const bounds = zoneBounds(row.zone_reference.snapshot, point.seriesIndex)
-        const rangeText = bounds ?? 'granice nieznane (brak konfiguracji w czasie aktywności)'
-        return `${ZONE_SECONDS[point.seriesIndex][1]}: ${rangeText}<br/>${number.format(point.value)} min`
-      },
-    },
-    legend: { top: 0, textStyle: { color: '#89958c', fontSize: 10 } },
-    grid: { top: 36, left: 8, right: 16, bottom: 8, containLabel: true },
-    xAxis: { type: 'value', name: 'minuty w strefie', nameTextStyle: { color: '#89958c', fontSize: 10 }, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
-    yAxis: { type: 'category', data: rows.map((row) => `${formatDate(row.local_date)} · ${categoryName(row.category)}`), axisLabel: { color: '#5b6a60', fontSize: 10 } },
-    series: ZONE_SECONDS.map(([key, label], index) => ({
-      name: label, type: 'bar', stack: 'zones', barMaxWidth: 18,
-      itemStyle: { color: ZONE_COLORS[index], borderColor: '#fff', borderWidth: 1 },
-      data: rows.map((row) => {
-        const seconds = row.garmin_reported.zones_s[key]
-        return seconds == null ? 0 : Math.round(seconds / 6) / 10
-      }),
-    })),
-  }), [rows])
   if (!rows.length) return <EmptyState title="Brak czasów stref do wykresu" text="Garmin nie zwrócił czasów stref dla wybranych aktywności." />
+  const minutesOf = (item: ZoneActivity) => ZONE_SECONDS.map(([key]) => (item.garmin_reported.zones_s[key] ?? 0) / 60)
+  const maxTotal = Math.max(...rows.map((item) => minutesOf(item).reduce((sum, value) => sum + value, 0)))
+  const reference = rows.find((item) => item.zone_reference.snapshot)?.zone_reference.snapshot ?? null
   return <div className="zone-bands">
-    <p className="muted small">Kliknij słupek, aby otworzyć aktywność.</p>
     <p className="data-note"><b>Granice stref</b> {reference ? ZONE_SECONDS.map(([, label], index) => `${label.replace('Strefa ', 'Z')} ${zoneBounds(reference, index)}`).join(' · ') : 'nieznane: brak konfiguracji w czasie aktywności'}</p>
-    <EChartsReactCore echarts={echarts} option={option} style={{ height: Math.max(220, rows.length * 34 + 70) }} notMerge
-      onEvents={{ click: (params: unknown) => navigate(`/activities/${encodeURIComponent(rows[(params as { dataIndex: number }).dataIndex].activity_id)}`) }} />
+    <div className="zone-time-legend">{ZONE_SECONDS.map(([, label], index) => <span key={label}><i style={{ background: ZONE_COLORS[index] }} />{label}</span>)}</div>
+    {rows.map((item) => {
+      const minutes = minutesOf(item)
+      const total = minutes.reduce((sum, value) => sum + value, 0)
+      return <div className="zone-time-row" key={item.activity_id}>
+        <Link className="zone-link zone-time-label" to={`/activities/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)} · {categoryName(item.category)}</Link>
+        <div className="zone-time-track" role="img" aria-label={`Czas w strefach: ${number.format(total)} min`}>
+          {minutes.map((value, index) => {
+            const bounds = zoneBounds(item.zone_reference.snapshot, index)
+            const title = `${ZONE_SECONDS[index][1]}: ${bounds ?? 'granice nieznane'} · ${number.format(value)} min`
+            return value > 0 ? <i key={index} title={title} style={{ width: `${(value / maxTotal) * 100}%`, background: ZONE_COLORS[index] }} /> : null
+          })}
+        </div>
+      </div>
+    })}
+    <p className="muted small">Szerokość słupka = minuty w strefach; najdłuższa aktywność ma {number.format(Math.round(maxTotal))} min. Kliknij datę lub typ, aby otworzyć aktywność.</p>
   </div>
 }
 

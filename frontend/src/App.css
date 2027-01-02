@@ -246,3 +246,11 @@ td { padding: 10px; border-top: 1px solid #eef1ee; color: #5b6b5f; font-size: 10
 .zone-config-track i { position: absolute; top: 0; bottom: 0; border-radius: 7px; background: #2f6b4a; }
 .zone-config-range { font-size: 12px; color: #405347; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .zone-link { color: #2f6b4a; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+.zone-time-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 12px; font-size: 11px; color: #5b6a60; }
+.zone-time-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.zone-time-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.zone-time-row { display: grid; grid-template-columns: minmax(150px, 230px) minmax(0, 1fr); align-items: center; gap: 12px; padding: 3px 0; }
+.zone-time-label { font-size: 12px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zone-time-track { display: flex; height: 18px; border-radius: 4px; overflow: hidden; background: #f5f7f5; }
+.zone-time-track i { display: block; height: 100%; border-right: 1px solid #fff; }
