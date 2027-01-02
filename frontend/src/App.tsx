@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import type { FormEvent } from 'react'
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, categoryName, distance, duration, formatDate, number, preciseDistance, preciseDuration } from './api'
-import type { Activity, EfficiencyScope, RecoveryMetric, Settings, SyncStatus, TrainingGoal, ZoneActivity, ZoneSnapshot } from './api'
+import type { Activity, EfficiencyScope, RecoveryMetric, Settings, SyncStatus, ZoneActivity, ZoneSnapshot } from './api'
 import { Badge, Button, Card, EmptyState, ErrorState, MetricCard, PageHeader } from './components/ui'
 import { ChartCard, ChartFrame } from './components/ChartFrame'
 import { METRIC_COLOR, axisLine, categoryAxis, plainGrid, tickLabel, tooltipStyle, valueAxis } from './components/charts'
@@ -10,7 +10,6 @@ import { useReport } from './useReport'
 import { color } from './theme'
 import './App.css'
 
-const PAGE_OPENED_AT = new Date()
 const TrainingPage = lazy(() => import('./TrainingPage'))
 
 function localDate(date: Date) {
@@ -25,10 +24,10 @@ function recentRange(days: number) {
   start.setDate(end.getDate() - days + 1)
   return [localDate(start), localDate(end)]
 }
-function ActivityLink({ item, compact = false }: { item: Activity; compact?: boolean }) {
+function ActivityLink({ item, compact = false, showFit = false }: { item: Activity; compact?: boolean; showFit?: boolean }) {
   return <Link className={`activity-link ${compact ? 'compact' : ''}`} to={`/trening/aktywnosci/${encodeURIComponent(item.activity_id)}`}>
     <span className="activity-type-icon">{item.category.startsWith('running') ? '↗' : item.category === 'crossfit' ? '✳' : '◷'}</span>
-    <span className="activity-link-main"><strong>{item.activity_name || categoryName(item.category)}</strong><small>{formatDate(item.local_date)} <span>·</span> {categoryName(item.category)}</small></span>
+    <span className="activity-link-main"><strong>{item.activity_name || categoryName(item.category)}</strong><small>{formatDate(item.local_date)} <span>·</span> {categoryName(item.category)}{showFit && <> <span>·</span> FIT: {FIT_STATUS_LABEL[item.fit_status] ?? 'nieznany'}</>}</small></span>
     <span className="activity-link-stat">{distance(item.distance_m)}<small>{duration(item.timer_s)}</small></span>
     <span className="row-arrow">›</span>
   </Link>
@@ -76,59 +75,160 @@ function SyncPanel({ onFinished }: { onFinished: () => void }) {
   </Card>
 }
 
-function DashboardPage() {
-  const [range, setRange] = useState(() => recentRange(30))
-  const { data: dashboard, error, loading, retry } = useReport(() => api.dashboard(range[0], range[1]), range.join('|'), 'Błąd odczytu lokalnej bazy')
+const FIT_STATUS_LABEL: Record<string, string> = {
+  decoded: 'zdekodowany', downloaded: 'pobrany', cached: 'pobrany', unavailable: 'brak pliku FIT',
+  error: 'błąd', skipped: 'pominięty', pending_or_unavailable: 'oczekuje',
+}
+const SYNC_STATUS_LABEL: Record<string, string> = { complete: 'zakończona', partial: 'częściowa', error: 'błąd', running: 'w toku', idle: 'gotowa' }
+const SPORT_LABEL: Record<string, string> = { running: 'Bieg', crossfit: 'CrossFit', walking: 'Spacer', strength: 'Siła', rest: 'Odpoczynek', other: 'Inne' }
+const RECOVERY_TILES: [string, string][] = [['hrv_night_ms', 'HRV nocne'], ['sleep_s', 'Sen'], ['resting_hr_bpm', 'Tętno spoczynkowe']]
+// Day arithmetic on ISO dates in UTC, so the result does not depend on the local time zone or DST.
+const dayNumber = (iso: string) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000 }
+const isoFromDay = (day: number) => new Date(day * 86400000).toISOString().slice(0, 10)
+const todayIso = () => localDate(new Date())
+const recoveryMeanText = (key: string, mean: number | null) => {
+  if (mean == null) return '—'
+  if (key === 'sleep_s') return `${(mean / 3600).toFixed(1).replace('.', ',')} h`
+  if (key === 'hrv_night_ms') return `${number.format(mean)} ms`
+  if (key === 'resting_hr_bpm') return `${number.format(mean)} bpm`
+  return number.format(mean)
+}
+
+// Sync controls live behind one quiet header button; the panel stays mounted so a running sync keeps polling.
+function SyncButton({ onFinished }: { onFinished: () => void }) {
+  const [open, setOpen] = useState(false)
+  return <div className="sync-menu">
+    <Button variant="outline" aria-expanded={open} aria-controls="sync-popover" onClick={() => setOpen((value) => !value)}>Synchronizacja <span aria-hidden="true">↻</span></Button>
+    <div id="sync-popover" className="sync-popover" hidden={!open}><SyncPanel onFinished={onFinished} /></div>
+  </div>
+}
+
+function TodayPage() {
+  const [days, setDays] = useState(30)
+  const range = useMemo(() => recentRange(days), [days])
+  const [trendRange] = useState(() => recentRange(30))
+  const summaryReport = useReport(() => api.dashboard(range[0], range[1]), range.join('|'), 'Błąd odczytu lokalnej bazy')
+  const trendReport = useReport(() => api.dashboard(trendRange[0], trendRange[1]), trendRange.join('|'), 'Błąd odczytu wykresu')
+  const loadReport = useReport(() => api.load(4), 'load-4', 'Błąd odczytu obciążenia')
+  const recoveryReport = useReport(() => api.recoveryDashboard(7), 'recovery-7', 'Błąd odczytu regeneracji')
+  const goalsReport = useReport(() => api.goals(), 'goals', 'Błąd odczytu celów')
+  const workoutsReport = useReport(() => { const today = todayIso(); return api.workouts(today, isoFromDay(dayNumber(today) + 30)) }, 'workouts-30', 'Błąd odczytu planu')
+  const recentReport = useReport(() => api.activities(new URLSearchParams({ page: '1', page_size: '6', sort: 'date_desc', fit: 'any' })), 'recent-6', 'Błąd odczytu aktywności')
+  const { retry: retrySummary } = summaryReport
+  const { retry: retryTrend } = trendReport
+  const { retry: retryLoad } = loadReport
+  const { retry: retryRecovery } = recoveryReport
+  const { retry: retryRecent } = recentReport
+  // Stable callback: SyncPanel calls it from an effect whenever its identity changes.
+  const refreshAfterSync = useCallback(() => { retrySummary(); retryTrend(); retryLoad(); retryRecovery(); retryRecent() },
+    [retrySummary, retryTrend, retryLoad, retryRecovery, retryRecent])
+
+  const summary = summaryReport.data
+  const trend = trendReport.data
+  const freshness = summary?.freshness
+  const ratio = loadReport.data?.latest.groups.all
+  const primaryGoal = goalsReport.data?.items.find((item) => item.is_primary) ?? null
+  const today = todayIso()
+  const nextWorkout = (workoutsReport.data ?? [])
+    .filter((item) => item.status === 'planned' && item.sport !== 'rest' && item.local_date >= today)
+    .slice().sort((a, b) => a.local_date.localeCompare(b.local_date))[0] ?? null
+  const goalDays = primaryGoal ? dayNumber(primaryGoal.event_date) - dayNumber(today) : null
+  const rangeText = `${formatDate(range[0])} – ${formatDate(range[1])}`
+  const pendingText = (loading: boolean) => loading ? '…' : '—'
+
   // Distance (km) and training load have different units, so each gets its own single-axis chart.
-  const dates = useMemo(() => dashboard?.history.map((item) => item.date) ?? [], [dashboard])
+  const dates = useMemo(() => trend?.history.map((item) => item.date) ?? [], [trend])
   const distanceChart = useMemo(() => ({
-    animationDuration: 350,
+    animationDuration: 300,
     tooltip: tooltipStyle(),
-    grid: plainGrid,
-    xAxis: { ...categoryAxis(dates, { formatter: (value: string) => value.slice(5) }), boundaryGap: false, axisLine: axisLine() },
+    grid: { top: 12, left: 48, right: 16, bottom: 24 },
+    xAxis: categoryAxis(dates, { formatter: (value: string) => value.slice(5) }),
     yAxis: valueAxis('km'),
-    series: [{ name: 'Dystans [km]', type: 'line', smooth: false, connectNulls: false, symbolSize: 5,
-      lineStyle: { width: 2, color: color(METRIC_COLOR.distance) }, itemStyle: { color: color(METRIC_COLOR.distance) },
-      data: dashboard?.history.map((item) => item.distance_m.known_sum == null ? null : Math.round(item.distance_m.known_sum / 100) / 10) ?? [] }],
-  }), [dashboard, dates])
+    series: [{ name: 'Dystans [km]', type: 'bar', barMaxWidth: 12,
+      itemStyle: { color: color(METRIC_COLOR.distance) },
+      data: trend?.history.map((item) => item.distance_m.known_sum == null ? null : Math.round(item.distance_m.known_sum / 100) / 10) ?? [] }],
+  }), [trend, dates])
   const loadChart = useMemo(() => ({
-    animationDuration: 350,
+    animationDuration: 300,
     tooltip: tooltipStyle(),
-    grid: plainGrid,
+    grid: { top: 12, left: 48, right: 16, bottom: 24 },
     xAxis: { ...categoryAxis(dates, { formatter: (value: string) => value.slice(5) }), boundaryGap: false, axisLine: axisLine() },
     yAxis: valueAxis('obciążenie'),
-    series: [{ name: 'Obciążenie Garmin', type: 'line', smooth: false, connectNulls: false, symbolSize: 5,
+    series: [{ name: 'Obciążenie Garmin', type: 'line', smooth: false, connectNulls: false, symbolSize: 5, showSymbol: false,
       lineStyle: { width: 2, color: color(METRIC_COLOR.load) }, itemStyle: { color: color(METRIC_COLOR.load) },
-      data: dashboard?.history.map((item) => item.training_load.known_sum) ?? [] }],
-  }), [dashboard, dates])
-  const freshness = dashboard?.freshness
+      data: trend?.history.map((item) => item.training_load.known_sum) ?? [] }],
+  }), [trend, dates])
+
+  const syncText = freshness?.last_sync_status ? (SYNC_STATUS_LABEL[freshness.last_sync_status] ?? freshness.last_sync_status) : 'brak danych'
   return <>
-    <PageHeader title="Przegląd treningów" subtitle="Historia, obciążenie i stan lokalnej synchronizacji." action={<div className="date-range"><label>Od<input type="date" value={range[0]} max={range[1]} onChange={(event) => setRange([event.target.value, range[1]])} /></label><label>Do<input type="date" value={range[1]} min={range[0]} onChange={(event) => setRange([range[0], event.target.value])} /></label></div>} />
-    {error && <ErrorState error={error} retry={retry} />}
-    <div className="metric-grid">
-      <MetricCard label="Aktywności" value={dashboard ? number.format(dashboard.summary.activities) : loading ? '…' : '—'} note="w wybranym zakresie" icon="◷" />
-      <MetricCard label="Dystans z FIT" value={dashboard ? distance(dashboard.summary.distance_m.known_sum) : loading ? '…' : '—'} note={`${dashboard?.summary.distance_m.known_activities ?? 0} aktywności z danymi`} icon="↗" />
-      <MetricCard label="Czas treningu" value={dashboard ? duration(dashboard.summary.timer_s.known_sum) : loading ? '…' : '—'} note="pojedyncze sesje FIT" icon="◷" />
-      <MetricCard label="Obciążenie Garmin" value={dashboard?.summary.training_load.known_sum == null ? (loading ? '…' : '—') : number.format(dashboard.summary.training_load.known_sum)} note={`${dashboard?.summary.training_load.known_activities ?? 0} aktywności`} icon="⌁" />
-    </div>
-    <div className="dashboard-grid">
-      <div className="chart-stack">
-        {(['distance', 'load'] as const).map((metric) => {
-          const chartOption = metric === 'distance' ? distanceChart : loadChart
-          const title = metric === 'distance' ? 'Dystans z FIT' : 'Obciążenie Garmin'
-          return <ChartCard key={metric} className="chart-card" eyebrow="TREND" title={title}
-            note={<span className="muted small">{formatDate(range[0])} – {formatDate(range[1])}</span>}>
-            {dashboard?.history.length ? <ChartFrame option={chartOption} height={200} /> : <EmptyState title={loading ? 'Wczytuję dane…' : error ? 'Nie udało się wczytać wykresu' : 'Brak treningów w tym zakresie'} text={loading ? 'Za chwilę pokażę podsumowanie.' : error ? 'Spróbuj ponownie, gdy połączenie z lokalnym serwisem będzie działać.' : 'Zmień daty albo uruchom synchronizację Garmin.'} />}
-          </ChartCard>
-        })}
+    <PageHeader title="Dziś" subtitle={`Ostatni import: ${freshness?.last_import_utc ? new Date(freshness.last_import_utc).toLocaleString('pl-PL') : 'brak danych'} · synchronizacja: ${syncText}`}
+      action={<SyncButton onFinished={refreshAfterSync} />} />
+    {summaryReport.error && <ErrorState error={summaryReport.error} retry={retrySummary} />}
+    <div className="today-toolbar">
+      <span className="muted small">Zakres: {rangeText}</span>
+      <div className="segmented" role="group" aria-label="Zakres danych">
+        {[7, 30, 90].map((value) => <button key={value} type="button" aria-pressed={days === value} onClick={() => setDays(value)}>{value} dni</button>)}
       </div>
-      <SyncPanel onFinished={retry} />
-      <Card className="recent-card"><div className="panel-heading"><div><p className="eyebrow">OSTATNIE AKTYWNOŚCI</p><h2>Ostatnie treningi</h2></div><Link className="text-link" to="/trening/aktywnosci">Wszystkie →</Link></div>{dashboard?.recent.length ? <div className="recent-list">{dashboard.recent.map((item) => <ActivityLink item={item} key={item.activity_id} compact />)}</div> : <EmptyState title={loading ? 'Wczytuję aktywności…' : error ? 'Nie udało się wczytać aktywności' : 'Nie ma jeszcze aktywności'} text={loading ? ' ' : error ? 'Spróbuj ponownie później.' : 'Po synchronizacji pojawią się tutaj treningi.'} />}</Card>
-      <Card className="category-card"><div className="panel-heading"><div><p className="eyebrow">RODZAJE</p><h2>Podział aktywności</h2></div></div>{dashboard?.categories.length ? <div className="category-list">{dashboard.categories.map((item, index) => <div className="category-row" key={item.category}><span className={`category-dot category-dot-${index % 4}`} /><span className="category-name">{categoryName(item.category)}</span><div className="category-bar"><i style={{ width: `${dashboard.summary.activities ? item.activities / dashboard.summary.activities * 100 : 0}%` }} /></div><strong>{item.activities}</strong></div>)}</div> : <EmptyState title={loading ? 'Wczytuję podział…' : 'Brak kategorii'} text="" />}</Card>
-      <GoalPanel key={dashboard?.goal.goal?.updated_utc ?? dashboard?.goal.status ?? 'goal-loading'} goal={dashboard?.goal.goal ?? null} onSaved={retry} />
     </div>
-    <ZonesSection refreshToken={freshness?.last_import_utc ?? null} />
-    <div className="freshness-line"><span className="status-pulse" />Źródło: lokalna baza SQLite <span>·</span> ostatni import {freshness?.last_import_utc ? new Date(freshness.last_import_utc).toLocaleString('pl-PL') : 'brak danych'} <span>·</span> sync: {freshness?.last_sync_status ?? 'brak danych'}</div>
+    <div className="metric-grid">
+      <MetricCard label="Aktywności" value={summary ? number.format(summary.summary.activities) : pendingText(summaryReport.loading)} note={`ostatnie ${days} dni`} icon="◷" />
+      <MetricCard label="Dystans z FIT" value={summary ? distance(summary.summary.distance_m.known_sum) : pendingText(summaryReport.loading)} note={`${summary?.summary.distance_m.known_activities ?? 0} aktywności z danymi`} icon="↗" />
+      <MetricCard label="Czas treningu" value={summary ? duration(summary.summary.timer_s.known_sum) : pendingText(summaryReport.loading)} note="pojedyncze sesje FIT" icon="◷" />
+      <MetricCard label="Obciążenie 7:28" value={ratioText(ratio?.ratio ?? null)}
+        note={ratio ? (ratio.ratio == null ? (RATIO_STATUS[ratio.ratio_status] ?? ratio.ratio_status) : `7 dni: ${loadText(ratio.acute_7d.training_load.known_sum)} · 28 dni: ${loadText(ratio.chronic_28d.training_load.known_sum)}`) : pendingText(loadReport.loading)}
+        icon="⌁" />
+    </div>
+    <div className="today-row">
+      <div className="today-main">
+        <ChartCard eyebrow="TREND · 30 DNI" title="Dystans i obciążenie" note={<span className="muted small">{formatDate(trendRange[0])} – {formatDate(trendRange[1])}</span>}>
+          {trend?.history.length
+            ? <>
+              <ChartFrame option={distanceChart} height={150} />
+              <ChartFrame option={loadChart} height={120} />
+            </>
+            : <EmptyState title={trendReport.loading ? 'Wczytuję dane…' : trendReport.error ? 'Nie udało się wczytać wykresu' : 'Brak treningów w tym okresie'} text={trendReport.loading ? 'Za chwilę pokażę wykres.' : trendReport.error ? 'Spróbuj ponownie, gdy połączenie z lokalnym serwisem będzie działać.' : 'Uruchom synchronizację Garmin, aby pobrać treningi.'} />}
+        </ChartCard>
+        <Card className="detail-chart-card today-section">
+          <div className="panel-heading"><div><p className="eyebrow">OSTATNIE</p><h2>Ostatnie treningi</h2></div><Link className="text-link" to="/trening/aktywnosci">Wszystkie →</Link></div>
+          {recentReport.data?.items.length
+            ? <div className="recent-list">{recentReport.data.items.map((item) => <ActivityLink item={item} key={item.activity_id} compact showFit />)}</div>
+            : <EmptyState title={recentReport.loading ? 'Wczytuję aktywności…' : recentReport.error ? 'Nie udało się wczytać aktywności' : 'Nie ma jeszcze aktywności'} text={recentReport.loading ? ' ' : recentReport.error ? 'Spróbuj ponownie później.' : 'Po synchronizacji pojawią się tutaj treningi.'} />}
+        </Card>
+      </div>
+      <div className="today-side">
+        <Card className="detail-chart-card">
+          <p className="eyebrow">PLAN</p><h2>Następny trening</h2>
+          {nextWorkout
+            ? <div className="next-workout"><strong>{nextWorkout.name || SPORT_LABEL[nextWorkout.sport] || 'Trening'}</strong><span>{formatDate(nextWorkout.local_date)} · {SPORT_LABEL[nextWorkout.sport] ?? nextWorkout.sport}</span></div>
+            : <EmptyState title={workoutsReport.loading ? 'Wczytuję plan…' : workoutsReport.error ? 'Nie udało się wczytać planu' : 'Brak zaplanowanego treningu'} text={workoutsReport.loading ? ' ' : 'Najbliższe 30 dni jest puste.'} />}
+          <Link className="text-link" to="/trening/plan">Otwórz plan →</Link>
+          <div className="today-section">
+            <p className="eyebrow">CEL GŁÓWNY</p>
+            {primaryGoal
+              ? <div className="goal-summary"><strong>{primaryGoal.event_name}</strong><span>{formatDate(primaryGoal.event_date)} · cel {duration(primaryGoal.target_time_s)}</span>
+                <b>{goalDays == null ? '' : goalDays >= 0 ? `${goalDays} dni do startu` : `start ${Math.abs(goalDays)} dni temu`}</b></div>
+              : <p className="muted small">Brak celu głównego. Cel ustawisz w Planie.</p>}
+          </div>
+        </Card>
+        <Card className="detail-chart-card today-section">
+          <div className="panel-heading"><div><p className="eyebrow">REGENERACJA · 7 DNI</p><h2>Zdrowie</h2></div><Link className="text-link" to="/zdrowie">Szczegóły →</Link></div>
+          {RECOVERY_TILES.map(([key, label]) => {
+            const metric = recoveryReport.data?.metrics.find((item) => item.key === key)
+            return <div className="today-health-row" key={key}>
+              <span>{label}</span>
+              <strong>{metric ? recoveryMeanText(key, metric.mean) : pendingText(recoveryReport.loading)}</strong>
+              <small>{metric ? `${metric.known_days} z ${metric.window_days} dni` : 'brak danych'}</small>
+            </div>
+          })}
+        </Card>
+      </div>
+    </div>
+    <details className="today-notes">
+      <summary>Skąd te dane?</summary>
+      <p className="data-note">Źródło: lokalna baza SQLite. Dane zostają na tym komputerze.</p>
+      <p className="data-note">Ostatni import: {freshness?.last_import_utc ? new Date(freshness.last_import_utc).toLocaleString('pl-PL') : 'brak danych'} · ostatnia synchronizacja: {syncText}.</p>
+      <p className="data-note">Brak pomiaru to kreska, nie zero. Iloraz 7:28 i pokrycie dni opisują dane, nie oceniają formy.</p>
+    </details>
   </>
 }
 const LOAD_GROUPS: [string, string][] = [['all', 'Wszystkie'], ['running', 'Bieg'], ['crossfit', 'CrossFit'], ['walking', 'Spacery'], ['other', 'Inne']]
@@ -580,6 +680,7 @@ function RecoveryPage() {
         </Card>
       </div>
     </>}
+    <ZonesSection refreshToken={report?.last_sync_utc ?? null} />
   </>
 }
 
@@ -768,37 +869,6 @@ function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
   </div>
 }
 
-function GoalPanel({ goal, onSaved }: { goal: TrainingGoal | null; onSaved: () => void }) {
-  const [goalType, setGoalType] = useState(goal?.goal_type ?? 'half_marathon')
-  const [eventName, setEventName] = useState(goal?.event_name ?? '')
-  const [eventDate, setEventDate] = useState(goal?.event_date ?? '')
-  const [targetMinutes, setTargetMinutes] = useState(goal?.target_time_s ? String(Math.round(goal.target_time_s / 60)) : '')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setSaving(true); setError(null); setSaved(false)
-    try {
-      await api.saveGoal({ goal_type: goalType, event_name: eventName.trim(), event_date: eventDate,
-        target_time_s: Math.round(Number(targetMinutes) * 60) })
-      setSaved(true); onSaved()
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Nie udało się zapisać celu') }
-    finally { setSaving(false) }
-  }
-  async function clear() {
-    setSaving(true); setError(null)
-    try { await api.clearGoal(); setEventName(''); setEventDate(''); setTargetMinutes(''); setSaved(false); onSaved() }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Nie udało się usunąć celu') }
-    finally { setSaving(false) }
-  }
-  const remaining = goal ? Math.ceil((new Date(`${goal.event_date}T12:00:00`).getTime() - PAGE_OPENED_AT.getTime()) / 86400000) : null
-  return <Card className="goal-card"><div className="panel-heading"><div><p className="eyebrow">TWÓJ KIERUNEK</p><h2>Cel treningowy</h2></div><Badge tone={goal ? 'green' : 'neutral'}>{goal ? 'aktywny' : 'nieustawiony'}</Badge></div>
-    {goal && <div className="goal-summary"><strong>{goal.event_name}</strong><span>{formatDate(goal.event_date)} · cel {duration(goal.target_time_s)}</span><b>{remaining == null ? '' : remaining >= 0 ? `${remaining} dni do startu` : `start ${Math.abs(remaining)} dni temu`}</b></div>}
-    <form className="goal-form" onSubmit={(event) => void submit(event)}><label>Rodzaj celu<select value={goalType} onChange={(event) => setGoalType(event.target.value)}><option value="half_marathon">Półmaraton</option><option value="marathon">Maraton</option><option value="10k">10 km</option><option value="5k">5 km</option><option value="other">Inny</option></select></label><label>Nazwa wydarzenia<input required maxLength={80} placeholder="np. Półmaraton docelowy" value={eventName} onChange={(event) => setEventName(event.target.value)} /></label><div className="goal-form-row"><label>Data<input required type="date" value={eventDate} onChange={(event) => setEventDate(event.target.value)} /></label><label>Cel czasu (min)<input required type="number" min="1" max="2880" step="1" placeholder="115" value={targetMinutes} onChange={(event) => setTargetMinutes(event.target.value)} /></label></div><div className="goal-actions"><Button type="submit" disabled={saving}>{saving ? 'Zapisuję…' : goal ? 'Zapisz zmiany' : 'Ustaw cel'}</Button>{goal && <Button type="button" variant="outline" disabled={saving} onClick={() => void clear()}>Usuń</Button>}</div></form>
-    {saved && <p className="goal-message">Cel zapisany lokalnie. Będzie dostępny do wykorzystania przy planowaniu treningów.</p>}{error && <p className="inline-error">{error}</p>}
-  </Card>
-}
-
 function ActivitiesPage() {
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
@@ -928,7 +998,7 @@ function ActivityRedirect() {
 
 function MobileNav() {
   return <nav className="mobile-nav" aria-label="Główna nawigacja">
-    <NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink>
+    <NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Dziś</NavLink>
     <NavLink to="/trening" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Trening</NavLink>
     <NavLink to="/zdrowie" className={({ isActive }) => isActive ? 'active' : ''}><span>♥</span>Zdrowie</NavLink>
     <NavLink to="/analiza" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Analiza</NavLink>
@@ -937,13 +1007,13 @@ function MobileNav() {
 }
 
 function AppLayout() {
-  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/trening" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Trening</NavLink><NavLink to="/zdrowie" className={({ isActive }) => isActive ? 'active' : ''}><span>♥</span>Zdrowie</NavLink><NavLink to="/analiza" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Analiza</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link></div><Routes><Route path="/" element={<DashboardPage />} />
+  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Dziś</NavLink><NavLink to="/trening" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Trening</NavLink><NavLink to="/zdrowie" className={({ isActive }) => isActive ? 'active' : ''}><span>♥</span>Zdrowie</NavLink><NavLink to="/analiza" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Analiza</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link></div><Routes><Route path="/" element={<TodayPage />} />
 <Route path="/trening" element={<SectionTabs tabs={TRAINING_TABS} />}><Route index element={<Navigate to="/trening/aktywnosci" replace />} /><Route path="aktywnosci" element={<ActivitiesPage />} /><Route path="aktywnosci/:activityId" element={<ActivityDetailPage />} /><Route path="plan" element={<Suspense fallback={<PageHeader title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /></Route>
 <Route path="/zdrowie" element={<RecoveryPage />} />
 <Route path="/analiza" element={<SectionTabs tabs={ANALYSIS_TABS} />}><Route index element={<Navigate to="/analiza/obciazenie" replace />} /><Route path="obciazenie" element={<LoadPage />} /><Route path="efektywnosc" element={<EfficiencyPage />} /><Route path="dekuplaz" element={<DecouplingPage />} /></Route>
 <Route path="/settings" element={<SettingsPage />} />
 <Route path="/activities" element={<RedirectTo to="/trening/aktywnosci" />} /><Route path="/activities/:activityId" element={<ActivityRedirect />} /><Route path="/plan" element={<RedirectTo to="/trening/plan" />} /><Route path="/load" element={<RedirectTo to="/analiza/obciazenie" />} /><Route path="/efficiency" element={<RedirectTo to="/analiza/efektywnosc" />} /><Route path="/decoupling" element={<RedirectTo to="/analiza/dekuplaz" />} /><Route path="/recovery" element={<RedirectTo to="/zdrowie" />} />
-<Route path="*" element={<><PageHeader title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub</span><span>Dane zostają na tym komputerze</span></footer></main><MobileNav /></div>
+<Route path="*" element={<><PageHeader title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do Dziś →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub</span><span>Dane zostają na tym komputerze</span></footer></main><MobileNav /></div>
 }
 
 function App() { return <BrowserRouter><AppLayout /></BrowserRouter> }

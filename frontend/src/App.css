@@ -251,3 +251,28 @@ td { padding: 10px; border-top: 1px solid var(--color-surface-hover); color: var
 .zone-time-chart { display: grid; grid-template-columns: minmax(150px, 230px) minmax(0, 1fr); align-items: start; }
 .zone-time-labels { display: grid; grid-auto-rows: 34px; align-content: start; }
 .zone-time-label { display: flex; align-items: center; justify-content: flex-end; font-size: 12px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 10px; }
+
+/* Dziś: sections in a 12-column grid; the sync controls sit in a popover under the header button. */
+.sync-menu { position: relative; }
+.sync-popover { position: absolute; top: calc(100% + 8px); right: 0; z-index: 6; width: min(380px, 90vw); }
+.sync-popover[hidden] { display: none; }
+.today-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
+.segmented { display: inline-flex; padding: 3px; border: 1px solid var(--color-border-soft); border-radius: 8px; background: var(--color-surface); }
+.segmented button { min-height: 28px; padding: 0 11px; border: 0; border-radius: 6px; background: transparent; color: var(--color-text-muted); font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.segmented button[aria-pressed='true'] { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.today-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 13px; margin-top: 13px; align-items: start; }
+.today-main { grid-column: span 8; display: grid; gap: 13px; min-width: 0; }
+.today-side { grid-column: span 4; display: grid; gap: 13px; min-width: 0; }
+.today-main .detail-chart-card, .today-side .detail-chart-card { margin: 0; }
+.today-section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--color-surface-hover); }
+.next-workout { display: grid; gap: 4px; margin: 12px 0 8px; }
+.next-workout strong { color: var(--color-text); font-size: 14px; }
+.next-workout span { color: var(--color-text-muted); font-size: 12px; }
+.today-health-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--color-surface-hover); }
+.today-health-row span { color: var(--color-text-muted); font-size: 12px; }
+.today-health-row strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.today-health-row small { grid-column: 1 / -1; color: var(--color-text-muted); font-size: 12px; }
+.today-notes { margin-top: 13px; padding: 14px 19px; border: 1px solid var(--color-border-soft); border-radius: 12px; background: var(--color-surface); color: var(--color-text-muted); font-size: 12px; }
+.today-notes summary { cursor: pointer; color: var(--color-text); font-weight: 650; }
+.today-notes .data-note { margin: 8px 0 0; }
+@media (max-width: 820px) { .today-main, .today-side { grid-column: 1 / -1; } }
