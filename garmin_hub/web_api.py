@@ -19,7 +19,16 @@ from .services import HubServices
 from .sync_orchestration import SyncOrchestrator
 from .training_analytics import today_local
 
-ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
+# Only loopback names are accepted in production; tests opt in to extra hosts explicitly.
+PRODUCTION_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+API_DOCS_PATH = "/api/docs"
+OPENAPI_PATH = "/api/openapi.json"
+# Applied to HTML and static responses only; the JSON API never renders documents.
+CONTENT_SECURITY_POLICY = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                           "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
+                           "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+GENERIC_SERVER_ERROR = "Wewnętrzny błąd lokalnego serwera."
 
 
 class SyncRequest(BaseModel):
@@ -92,46 +101,81 @@ class TrainingFeedbackRequest(BaseModel):
     notes: str = Field(default="", max_length=2000)
 
 
-def _host_is_local(host: str | None) -> bool:
-    if not host:
-        return False
+def _parse_authority(value: str | None, default_port: int) -> tuple[str, int] | None:
+    """Return (hostname, port) for a Host or Origin authority; reject userinfo, paths and bad ports."""
+    if not value:
+        return None
     try:
-        parsed = urlsplit("//" + host)
-        return parsed.hostname is not None and parsed.hostname.lower() in ALLOWED_HOSTS and parsed.username is None
+        parsed = urlsplit("//" + value)
+        port = parsed.port
+        hostname = parsed.hostname
+    except ValueError:
+        return None
+    if not hostname or parsed.username is not None or parsed.password is not None \
+            or parsed.path or parsed.query or parsed.fragment:
+        return None
+    return hostname.lower(), port if port is not None else default_port
+
+
+def _origin_matches_host(origin: str, host: str | None, allowed: frozenset[str]) -> bool:
+    """Origin must name an allowed host on the same port as the Host header (no bare-scheme or path tricks)."""
+    try:
+        parsed = urlsplit(origin)
     except ValueError:
         return False
+    if parsed.scheme not in {"http", "https"} or parsed.path or parsed.query or parsed.fragment:
+        return False
+    origin_parts = _parse_authority(parsed.netloc, 443 if parsed.scheme == "https" else 80)
+    host_parts = _parse_authority(host, 80)
+    return (origin_parts is not None and host_parts is not None
+            and origin_parts[0] in allowed and origin_parts == host_parts)
 
 
-def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -> FastAPI:
-    """Build API and optional production React bundle for one local data store."""
+def _secure_headers(response, path: str):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    if path == "/api" or path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    else:
+        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+    return response
+
+
+def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None, *,
+               allowed_hosts: frozenset[str] = PRODUCTION_HOSTS, dev_api_docs: bool = False) -> FastAPI:
+    """Build API and optional production React bundle for one local data store.
+
+    ``allowed_hosts`` is for tests only (they pass ``testserver``); the CLI never changes it.
+    ``dev_api_docs`` exposes Swagger/OpenAPI for development; it is off by default.
+    """
     store = ActivityStore(data_dir or default_data_dir())
     services = HubServices(store)
     orchestrator = SyncOrchestrator(services)
     dist = (frontend_dir or (Path(__file__).parent.parent / "frontend" / "dist")).resolve()
     app = FastAPI(title="Garmin Training Data Hub", version="0.3.0-dev",
-                  docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+                  docs_url=API_DOCS_PATH if dev_api_docs else None, redoc_url=None,
+                  openapi_url=OPENAPI_PATH if dev_api_docs else None)
     app.state.services = services
     app.state.sync_orchestrator = orchestrator
+    allowed = frozenset(host.lower() for host in allowed_hosts)
 
     @app.middleware("http")
     async def local_request_guard(request: Request, call_next):
-        if not _host_is_local(request.headers.get("host")):
-            return JSONResponse(status_code=400, content={"detail": "Dozwolone jest wyłącznie połączenie lokalne."})
+        path = request.url.path
+        host = request.headers.get("host")
+        host_parts = _parse_authority(host, 80)
+        if host_parts is None or host_parts[0] not in allowed:
+            return _secure_headers(JSONResponse(status_code=400, content={"detail": "Dozwolone jest wyłącznie połączenie lokalne."}), path)
         origin = request.headers.get("origin")
-        if request.method in {"POST", "PUT", "PATCH", "DELETE"} and origin:
-            try:
-                parsed = urlsplit(origin)
-                origin_host = parsed.hostname.lower() if parsed.hostname else None
-                request_parts = urlsplit("//" + request.headers.get("host", ""))
-                request_host = request_parts.hostname.lower() if request_parts.hostname else None
-                valid_origin = (parsed.scheme in {"http", "https"} and origin_host in ALLOWED_HOSTS
-                                and request_host in ALLOWED_HOSTS and parsed.username is None
-                                and not parsed.path and not parsed.query and not parsed.fragment)
-            except ValueError:
-                valid_origin = False
-            if not valid_origin:
-                return JSONResponse(status_code=403, content={"detail": "Żądanie z niedozwolonego źródła."})
-        return await call_next(request)
+        if request.method in MUTATING_METHODS and origin is not None and not _origin_matches_host(origin, host, allowed):
+            return _secure_headers(JSONResponse(status_code=403, content={"detail": "Żądanie z niedozwolonego źródła."}), path)
+        return _secure_headers(await call_next(request), path)
+
+    @app.exception_handler(Exception)
+    async def unhandled_error(request: Request, _: Exception):
+        # Never echo exception text, paths or tracebacks to the browser.
+        return _secure_headers(JSONResponse(status_code=500, content={"detail": GENERIC_SERVER_ERROR}), request.url.path)
 
     @app.exception_handler(PrivateFileError)
     async def private_data_error(_: Request, __: PrivateFileError):
@@ -164,7 +208,7 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
         return {"mode": "local_only", "garmin_key_configured": key_configured,
                 "database_ready": database_ready,
                 "frontend_available": (dist / "index.html").is_file(),
-                "api_docs_path": "/api/docs",
+                "api_docs_path": API_DOCS_PATH if dev_api_docs else None,
                 "database": {"schema_version": db_status.get("schema_version") if db_status else None,
                              "last_sync_status": db_status.get("metadata", {}).get("last_sync_status") if db_status else None}}
 

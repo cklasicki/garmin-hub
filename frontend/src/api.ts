@@ -127,11 +127,11 @@ export type SyncStatus = {
 }
 export type Settings = {
   mode: string; garmin_key_configured: boolean; database_ready: boolean; frontend_available: boolean
-  api_docs_path: string; database: { schema_version: number | null; last_sync_status: string | null }
+  api_docs_path: string | null; database: { schema_version: number | null; last_sync_status: string | null }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, { ...init, headers: { Accept: 'application/json', ...init?.headers } })
+  const response = await fetch(path, { ...init, credentials: 'same-origin', headers: { Accept: 'application/json', ...init?.headers } })
   const payload = await response.json().catch(() => ({})) as { detail?: string }
   if (!response.ok) throw new Error(payload.detail ?? `API zwróciło HTTP ${response.status}`)
   return payload as T

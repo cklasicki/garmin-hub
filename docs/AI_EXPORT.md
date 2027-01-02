@@ -38,3 +38,14 @@ Odtworzenie projekcji aktywności: db import, następnie fit import.
 Dane wellness i snapshoty stref są przechowywane w SQLite; zachowaj prywatną
 kopię bazy (po zamknięciu procesów). Nie każdą historyczną konfigurację
 można odzyskać z API. Eksport AI nie jest backupem SQLite.
+
+## Retencja i udostępnianie (WEB-037)
+
+- Plik `exports/training-context.json` jest zapisywany z uprawnieniami 600 w katalogu 700 i
+  nadpisywany przy kolejnym `export chatgpt`. Nie jest usuwany automatycznie; usuń go ręcznie,
+  gdy nie jest już potrzebny.
+- Eksport nie jest wysyłany automatycznie do żadnej usługi. Nie ma endpointu HTTP do pobrania
+  pliku, a panel nie wystawia CORS.
+- Testy (`tests/test_ai_export.py`) wstrzykują sentinele do nazw, notatek, urządzeń, danych konta,
+  współrzędnych i tokena i sprawdzają, że żaden z nich nie trafia do pliku. Walidator odrzuca
+  dodatkowe klucze (np. `latitude`, `deviceId`).

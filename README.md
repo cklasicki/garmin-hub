@@ -448,6 +448,43 @@ classification.json w magazynie danych, nie w Git. Są stosowane również przy
 kolejnych synchronizacjach. Opcja --show-types oraz classify show pokazują
 lokalne informacje (w tym ID); nie udostępniaj ich publicznie.
 
+## Prywatność i retencja (WEB-037)
+
+Aplikacja działa lokalnie. Panel i API nasłuchują tylko na `127.0.0.1`, akceptują
+Host `127.0.0.1`, `localhost` lub `::1` i nie mają nagłówków CORS. Żądania
+zmieniające dane muszą mieć Origin z tym samym hostem i portem co nagłówek Host
+(np. panel Vite na `localhost:5173` przez proxy do `localhost:5173`). Odpowiedzi
+API mają `Cache-Control: no-store`; HTML ma politykę CSP bez skryptów inline
+(`script-src 'self'`) i `frame-ancestors 'none'`. Swagger/OpenAPI jest wyłączony;
+w developmencie włączysz go flagą `./garmin-hub serve --dev-api-docs` (wtedy strona
+dokumentacji ładuje zasoby z CDN, więc to jedyny tryb z połączeniem zewnętrznym).
+
+Nic nie jest wysyłane automatycznie. Synchronizacja, analityka i odczyty z bazy nie
+zapisują planów, celów ani profilu. Eksport `training-context.json` nie ma endpointu
+HTTP i nie jest wysyłany do żadnej usługi; przenosisz go ręcznie (zobacz `docs/AI_EXPORT.md`).
+
+| Dane | Lokalizacja (domyślnie) | Uprawnienia | Retencja | Kto usuwa |
+|---|---|---|---|---|
+| Pliki FIT i JSON aktywności | `~/.local/share/garmin-training-data-hub/activities` | 700 / 600 | bez limitu | użytkownik |
+| Baza SQLite | `~/.local/share/garmin-training-data-hub/training.sqlite3` | 600 | bez limitu; odtwarzalna z plików | użytkownik |
+| Kopie zapasowe | `~/.local/share/garmin-training-data-hub/backups/` | 700 / 600 | bez limitu, bez automatycznego przycinania | użytkownik (`db backup`, usuwanie plików) |
+| Eksport kontekstu AI | `~/.local/share/garmin-training-data-hub/exports/training-context.json` | 700 / 600 | nadpisywany przy kolejnym `export chatgpt` | użytkownik |
+| Token dostępu Garmin | `~/.cache/garmin-training-data-hub/access-token.json` | 600 | do 24 h lub `auth clear-cache` | program po wygaśnięciu; użytkownik |
+| Klucz API | `~/.config/garmin-training-data-hub/.env` | 600 | do `configure --replace` | użytkownik |
+| Logi operacyjne | `~/.local/state/garmin-training-data-hub/client.log` | 600 | rotacja 256 KiB, maks. 3 pliki | rotacja automatyczna |
+
+Sekrety i dane nie trafiają do repozytorium: `.gitignore` obejmuje dane, bazy, FIT,
+eksporty, tokeny i `.env`, a testy repozytorium (`tests/test_repo_hygiene.py`) oraz
+job `security` w CI sprawdzają śledzone pliki. Klucz może pochodzić z zmiennej
+`GARMIN_API_KEY`; nie jest nigdy zwracany przez API ani zapisywany w logach.
+
+Ograniczenia: token dostępu jest zapisany jawnie w pliku 600 (bez keyringu systemowego),
+kopie zapasowe nie są przycinane automatycznie, a dane na dysku nie są szyfrowane.
+Szyfrowanie i usuwanie w stylu "secure delete" należą do systemu plików i dysku użytkownika.
+
+Zgłaszając problem, nie załączaj plików z `~/.local/share`, tokenów ani logów; opisz
+kroki i wersję, a fragmenty danych zastąp syntetycznymi.
+
 ## Repozytorium i testy
 
 Kod jest wersjonowany w GitHub. GitHub Actions uruchamia testy offline dla
@@ -455,6 +492,7 @@ Pythona 3.12 i 3.13 po push i pull request do main.
 
 Nie publikuj danych. Ignorowane są .env, data/, reports/, token cache,
 logi, FIT, SQLite, venv i cache Pythona.
+Job `security` w CI audytuje zależności Pythona (`pip-audit`) i npm (`npm audit --omit=dev`).
 
 ```bash
 python3 -m unittest discover -s tests -v

@@ -20,9 +20,9 @@ cd ..
 ./garmin-hub serve
 ```
 
-Panel jest pod `http://127.0.0.1:8000`, a OpenAPI pod
-`http://127.0.0.1:8000/api/docs`. Serwer nasłuchuje wyłącznie na loopback.
-Nie uruchamiaj go z `--host 0.0.0.0`.
+Panel jest pod `http://127.0.0.1:8000`. Swagger/OpenAPI pod `/api/docs` jest
+wyłączony domyślnie; włącz go tylko lokalnie flagą `--dev-api-docs`.
+Serwer nasłuchuje wyłącznie na loopback. Nie uruchamiaj go z `--host 0.0.0.0`.
 
 ## Tryb developerski React
 
@@ -102,3 +102,18 @@ Restore wymaga zwykłego pliku z uprawnieniami `600`, poprawnego
 `integrity_check` i obsługiwanej wersji schematu. Przed podmianą bazy tworzy
 automatyczną kopię bezpieczeństwa. Oryginalne JSON/ZIP/FIT pozostają osobnym
 źródłem danych.
+
+## Testy bezpieczeństwa i prywatności (WEB-037)
+
+- Dane w testach są wyłącznie syntetyczne: ID typu `900000001`, nazwy `SYNTH ...`,
+  sentinele `SENTINEL_NOT_EXPORTED_*` i klucz `SYNTHETIC_TEST_KEY_NOT_REAL`.
+- Testy używają katalogów tymczasowych i podmieniają `HOME`; nie dotykają
+  `~/.config`, `~/.cache` ani `~/.local/share`.
+- Uruchomienie: `python -m unittest discover -s tests -v`. Obejmuje Host/Origin na
+  wszystkich trasach mutujących, nagłówki, błędy 500 bez szczegółów, ścieżki statyczne,
+  konfigurację klucza, wycieki sekretów, sentinele eksportu AI, higienę repozytorium,
+  rotację logów i uprawnienia kopii zapasowych.
+- Audyt zależności: `python -m pip_audit` (po instalacji `.[dev,fit,web]` i `pip-audit`)
+  oraz `npm audit --omit=dev --audit-level=high` w `frontend/`.
+- CSP sprawdzaj w przeglądarce (konsola DevTools), a nie tylko nagłówkami:
+  panel nie może logować naruszeń CSP po zmianach w UI.

@@ -123,6 +123,8 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--data-dir", type=Path, default=default_data_dir())
     serve.add_argument("--host", choices=("127.0.0.1", "localhost"), default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--dev-api-docs", action="store_true",
+                       help="Włącz Swagger/OpenAPI tylko w trybie deweloperskim (ładuje zasoby z CDN)")
     fit = commands.add_parser("fit", help="Dekodowanie FIT i metryki offline")
     fit.add_argument("--data-dir", type=Path, default=default_data_dir())
     fit_commands = fit.add_subparsers(dest="fit_command", required=True)
@@ -191,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
                 from .web_api import create_app
             except ImportError:
                 raise ConfigError("Zainstaluj interfejs WWW: python -m pip install -e '.[web]'") from None
-            app = create_app(args.data_dir)
+            app = create_app(args.data_dir, dev_api_docs=args.dev_api_docs)
             if not (app.state.services.store.root / "training.sqlite3").exists():
                 print("Uwaga: brak lokalnej bazy. Uruchom `./garmin-hub db import` w drugim terminalu.", file=sys.stderr)
             uvicorn.run(app, host=args.host, port=args.port, log_level="info", access_log=False)

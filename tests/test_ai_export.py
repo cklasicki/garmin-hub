@@ -1,6 +1,7 @@
 """Private export acceptance tests against a synthetic local store."""
 import copy
 import json
+import os
 import stat
 import tempfile
 import unittest
@@ -14,6 +15,7 @@ from garmin_hub.database import import_cache
 from garmin_hub.fit_analytics import import_fit
 from garmin_hub.private_files import PrivateFileError
 from garmin_hub.recovery import sync_recovery
+from garmin_hub.services import HubServices
 from garmin_hub.training_analytics import sync_zones
 from test_activity_sync import activity
 from test_fit_analytics import MESSAGES, synthetic_fit
@@ -30,10 +32,10 @@ class ExportTests(unittest.TestCase):
         self.store=ActivityStore(Path(temp.name)/"data")
         self.store.prepare()
 
-    def populate(self):
-        self.store.summary("987654321",activity(987654321,"running","SECRET ROUTE NAME",
-                           day=END.isoformat(),startLatitude=51.123456,startLongitude=20.123456,
-                           activityTrainingLoad=50,hrTimeInZone_1=20))
+    def populate(self,name="SECRET ROUTE NAME",**extra):
+        fields={"startLatitude":51.123456,"startLongitude":20.123456,"activityTrainingLoad":50,"hrTimeInZone_1":20}
+        fields.update(extra)
+        self.store.summary("987654321",activity(987654321,"running",name,day=END.isoformat(),**fields))
         self.store.save_fit("987654321",synthetic_fit())
         with patch("garmin_hub.fit_analytics.sdk_version",return_value="test"), \
              patch("garmin_hub.fit_analytics.decode",return_value=MESSAGES):
@@ -60,6 +62,40 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(Path(result["path"]).parent.stat().st_mode),0o700)
         self.assertEqual(validate_saved(self.store)["status"],"valid")
         self.assertEqual(data["trends"][1]["actual_days"],7)
+
+    def test_sentinels_planted_in_private_fields_never_reach_export(self):
+        sentinels = ("SENTINEL_NOT_EXPORTED_NAME", "SENTINEL_NOT_EXPORTED_NOTE", "SENTINEL_NOT_EXPORTED_DEVICE",
+                     "SENTINEL_NOT_EXPORTED_ACCOUNT", "SENTINEL_NOT_EXPORTED_PLACE", "SENTINEL_NOT_EXPORTED_TOKEN",
+                     "SYNTHETIC_TEST_KEY_NOT_REAL", "55.555501", "-3.333302", "123450001")
+        self.populate("SENTINEL_NOT_EXPORTED_NAME", deviceId="SENTINEL_NOT_EXPORTED_DEVICE",
+                      ownerDisplayName="SENTINEL_NOT_EXPORTED_ACCOUNT", locationName="SENTINEL_NOT_EXPORTED_PLACE",
+                      description="SENTINEL_NOT_EXPORTED_NOTE", accessToken="SENTINEL_NOT_EXPORTED_TOKEN",
+                      startLatitude=55.555501, startLongitude=-3.333302, ownerId=123450001)
+        HubServices(self.store).save_activity_feedback("987654321", rpe=6, mood="good", fatigue=3, pain=0,
+                                                       notes="SENTINEL_NOT_EXPORTED_NOTE")
+        with patch.dict(os.environ,{"GARMIN_API_KEY":"SYNTHETIC_TEST_KEY_NOT_REAL"}):
+            result=export_chatgpt(self.store,7,END)
+        raw=Path(result["path"]).read_bytes()
+        for sentinel in sentinels:
+            with self.subTest(sentinel=sentinel):
+                self.assertNotIn(sentinel.encode(),raw)
+        self.assertEqual(validate_saved(self.store)["status"],"valid")
+
+    def test_validator_rejects_injected_private_keys(self):
+        self.populate()
+        data=json.loads(Path(export_chatgpt(self.store,7,END)["path"]).read_text())
+        for key,value in (("latitude",51.1),("deviceId","SENTINEL_NOT_EXPORTED_DEVICE"),
+                          ("ownerDisplayName","SENTINEL_NOT_EXPORTED_ACCOUNT"),
+                          ("garminActivityId",987654321),("note","SENTINEL_NOT_EXPORTED_NOTE")):
+            with self.subTest(key=key):
+                contaminated=copy.deepcopy(data)
+                contaminated["activities"][0][key]=value
+                with self.assertRaises(PrivateFileError):
+                    validate_export(contaminated)
+                contaminated=copy.deepcopy(data)
+                contaminated[key]=value
+                with self.assertRaises(PrivateFileError):
+                    validate_export(contaminated)
 
     def test_strict_validation_rejects_unknown_key_and_free_text(self):
         self.populate()
