@@ -9,6 +9,7 @@ import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate, 
 import { api, categoryName, distance, duration, formatDate, number, preciseDistance, preciseDuration } from './api'
 import type { Activity, ActivityDetail, ActivityPage, Dashboard, DecouplingReport, EfficiencyReport, EfficiencyScope, RecoveryDashboard, RecoveryMetric, LoadReport, Settings, SyncStatus, TrainingGoal, ZoneActivity, ZoneQuality, ZoneSnapshot } from './api'
 import { Badge, Button, Card, EmptyState, ErrorState, MetricCard, PageHeader } from './components/ui'
+import { color } from './theme'
 import './App.css'
 
 echarts.use([LineChart, BarChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
@@ -96,14 +97,14 @@ function DashboardPage() {
   }, [load])
   const chart = useMemo(() => ({
     animationDuration: 350,
-    tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
-    legend: { top: 0, right: 4, itemWidth: 9, itemHeight: 9, textStyle: { color: '#68756d', fontSize: 11 } },
+    tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
+    legend: { top: 0, right: 4, itemWidth: 9, itemHeight: 9, textStyle: { color: color('text-muted'), fontSize: 12 } },
     grid: { top: 38, left: 47, right: 45, bottom: 28 },
-    xAxis: { type: 'category', boundaryGap: false, data: dashboard?.history.map((item) => item.date) ?? [], axisLine: { lineStyle: { color: '#e5eae5' } }, axisLabel: { color: '#89958c', fontSize: 10, formatter: (value: string) => value.slice(5) } },
-    yAxis: [{ type: 'value', name: 'km', axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } }, { type: 'value', name: 'load', axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { show: false } }],
+    xAxis: { type: 'category', boundaryGap: false, data: dashboard?.history.map((item) => item.date) ?? [], axisLine: { lineStyle: { color: color('border') } }, axisLabel: { color: color('text-muted'), fontSize: 12, formatter: (value: string) => value.slice(5) } },
+    yAxis: [{ type: 'value', name: 'km', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } }, { type: 'value', name: 'load', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { show: false } }],
     series: [
-      { name: 'Dystans', type: 'line', smooth: false, connectNulls: false, yAxisIndex: 0, symbolSize: 5, lineStyle: { width: 2, color: '#547e59' }, itemStyle: { color: '#547e59' }, data: dashboard?.history.map((item) => item.distance_m.known_sum == null ? null : Math.round(item.distance_m.known_sum / 100) / 10) ?? [] },
-      { name: 'Obciążenie', type: 'line', smooth: false, connectNulls: false, yAxisIndex: 1, symbolSize: 5, lineStyle: { width: 2, color: '#d3a764' }, itemStyle: { color: '#d3a764' }, data: dashboard?.history.map((item) => item.training_load.known_sum) ?? [] },
+      { name: 'Dystans', type: 'line', smooth: false, connectNulls: false, yAxisIndex: 0, symbolSize: 5, lineStyle: { width: 2, color: color('accent') }, itemStyle: { color: color('accent') }, data: dashboard?.history.map((item) => item.distance_m.known_sum == null ? null : Math.round(item.distance_m.known_sum / 100) / 10) ?? [] },
+      { name: 'Obciążenie', type: 'line', smooth: false, connectNulls: false, yAxisIndex: 1, symbolSize: 5, lineStyle: { width: 2, color: color('amber') }, itemStyle: { color: color('amber') }, data: dashboard?.history.map((item) => item.training_load.known_sum) ?? [] },
     ],
   }), [dashboard])
   const refreshFinished = useCallback(() => { void load() }, [load])
@@ -112,7 +113,7 @@ function DashboardPage() {
     <PageHeader title="Przegląd treningów" subtitle="Historia, obciążenie i stan lokalnej synchronizacji." action={<div className="date-range"><label>Od<input type="date" value={range[0]} max={range[1]} onChange={(event) => setRange([event.target.value, range[1]])} /></label><label>Do<input type="date" value={range[1]} min={range[0]} onChange={(event) => setRange([range[0], event.target.value])} /></label></div>} />
     {error && <ErrorState error={error} retry={() => void load()} />}
     <div className="metric-grid">
-      <MetricCard label="Aktywności" value={dashboard ? number.format(dashboard.summary.activities) : loading ? '…' : '—'} note="w wybranym zakresie" icon="◷" tone="dark" />
+      <MetricCard label="Aktywności" value={dashboard ? number.format(dashboard.summary.activities) : loading ? '…' : '—'} note="w wybranym zakresie" icon="◷" />
       <MetricCard label="Dystans z FIT" value={dashboard ? distance(dashboard.summary.distance_m.known_sum) : loading ? '…' : '—'} note={`${dashboard?.summary.distance_m.known_activities ?? 0} aktywności z danymi`} icon="↗" />
       <MetricCard label="Czas treningu" value={dashboard ? duration(dashboard.summary.timer_s.known_sum) : loading ? '…' : '—'} note="pojedyncze sesje FIT" icon="◷" />
       <MetricCard label="Obciążenie Garmin" value={dashboard?.summary.training_load.known_sum == null ? (loading ? '…' : '—') : number.format(dashboard.summary.training_load.known_sum)} note={`${dashboard?.summary.training_load.known_activities ?? 0} aktywności`} icon="⌁" />
@@ -160,15 +161,15 @@ function LoadPage() {
     const weeklyRows = report?.weekly ?? []
     return {
       animationDuration: 300,
-      tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+      tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
       grid: { top: 18, left: 48, right: 16, bottom: 30 },
-      xAxis: { type: 'category', data: weeklyRows.map((row) => row.week_start), axisLabel: { color: '#89958c', fontSize: 10, hideOverlap: true } },
-      yAxis: { type: 'value', name: 'load', axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+      xAxis: { type: 'category', data: weeklyRows.map((row) => row.week_start), axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
+      yAxis: { type: 'value', name: 'load', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
       series: [{
         name: 'Obciążenie (znane wartości)', type: 'bar',
         data: weeklyRows.map((row) => ({
           value: row.groups.all.training_load.known_sum,
-          itemStyle: { color: row.window_complete ? '#547e59' : '#c9d0ca' },
+          itemStyle: { color: row.window_complete ? color('accent') : color('border-strong') },
         })),
       }],
     }
@@ -177,13 +178,13 @@ function LoadPage() {
     const days = report?.daily_rolling ?? []
     return {
       animationDuration: 300,
-      tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+      tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
       grid: { top: 18, left: 48, right: 16, bottom: 30 },
-      xAxis: { type: 'category', data: days.map((day) => day.date), axisLabel: { color: '#89958c', fontSize: 10, hideOverlap: true } },
-      yAxis: { type: 'value', name: 'iloraz', axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+      xAxis: { type: 'category', data: days.map((day) => day.date), axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
+      yAxis: { type: 'value', name: 'iloraz', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
       series: [{
         name: 'Iloraz 7:28 (wszystkie)', type: 'line', connectNulls: false, showSymbol: false,
-        lineStyle: { width: 2, color: '#d3a764' }, itemStyle: { color: '#d3a764' },
+        lineStyle: { width: 2, color: color('amber') }, itemStyle: { color: color('amber') },
         data: days.map((day) => day.groups.all.ratio),
       }],
     }
@@ -203,7 +204,7 @@ function LoadPage() {
           const status = RATIO_STATUS[group.ratio_status] ?? group.ratio_status
           return <MetricCard key={key} label={`Iloraz 7:28 · ${label}`} value={ratioText(group.ratio)}
             note={group.ratio == null ? status : `7 dni: ${loadText(group.acute_7d.training_load.known_sum)} · 28 dni: ${loadText(group.chronic_28d.training_load.known_sum)}`}
-            icon="⌁" tone={key === 'all' ? 'dark' : undefined} />
+            icon="⌁" />
         })}
       </div>
       <div className="detail-grid">
@@ -291,16 +292,16 @@ function EfficiencyPage() {
     const rows = group?.weekly ?? []
     return {
       animationDuration: 300,
-      tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+      tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
       grid: { top: 18, left: 48, right: 16, bottom: 30 },
-      xAxis: { type: 'category', data: rows.map((row) => row.week_start), axisLabel: { color: '#89958c', fontSize: 10, hideOverlap: true } },
-      yAxis: { type: 'value', name: 'm/min na 1 bpm', scale: true, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+      xAxis: { type: 'category', data: rows.map((row) => row.week_start), axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
+      yAxis: { type: 'value', name: 'm/min na 1 bpm', scale: true, axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
       series: [{
         name: 'Mediana wskaźnika efektywności', type: 'line', connectNulls: false,
-        lineStyle: { width: 2, color: '#547e59' }, itemStyle: { color: '#547e59' },
+        lineStyle: { width: 2, color: color('accent') }, itemStyle: { color: color('accent') },
         data: rows.map((row) => ({
           value: row.median_efficiency,
-          itemStyle: { color: row.window_complete ? '#547e59' : '#c9d0ca' },
+          itemStyle: { color: row.window_complete ? color('accent') : color('border-strong') },
         })),
       }],
     }
@@ -310,15 +311,15 @@ function EfficiencyPage() {
     const values = rows.map((row) => unit === 'kmh' ? row.median_speed_kmh : row.median_pace_s_per_km)
     return {
       animationDuration: 300,
-      tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+      tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
       grid: { top: 18, left: 48, right: 16, bottom: 30 },
-      xAxis: { type: 'category', data: rows.map((row) => row.week_start), axisLabel: { color: '#89958c', fontSize: 10, hideOverlap: true } },
+      xAxis: { type: 'category', data: rows.map((row) => row.week_start), axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
       yAxis: { type: 'value', scale: true, inverse: unit === 'pace', name: unit === 'kmh' ? 'km/h' : 'min/km',
-        axisLabel: { color: '#89958c', fontSize: 10, formatter: (value: number) => unit === 'kmh' ? String(value) : paceText(value) },
-        splitLine: { lineStyle: { color: '#f0f3f0' } } },
+        axisLabel: { color: color('text-muted'), fontSize: 12, formatter: (value: number) => unit === 'kmh' ? String(value) : paceText(value) },
+        splitLine: { lineStyle: { color: color('border-soft') } } },
       series: [{
         name: unit === 'kmh' ? 'Mediana prędkości [km/h]' : 'Mediana tempa [min/km]', type: 'line', connectNulls: false,
-        lineStyle: { width: 2, color: '#d3a764' }, itemStyle: { color: '#d3a764' }, data: values,
+        lineStyle: { width: 2, color: color('amber') }, itemStyle: { color: color('amber') }, data: values,
       }],
     }
   }, [group, unit])
@@ -342,7 +343,7 @@ function EfficiencyPage() {
     {report && group && <>
       <div className="metric-grid">
         <MetricCard label={`Wskaźnik efektywności · ${group.label}`} value={efficiencyText(group.summary.median_efficiency)}
-          note={`mediana z ${group.summary.sessions} sesji w ${report.weeks} tyg.`} icon="⌁" tone="dark" />
+          note={`mediana z ${group.summary.sessions} sesji w ${report.weeks} tyg.`} icon="⌁" />
         <MetricCard label="Prędkość (mediana)" value={speedText(group.summary.median_speed_kmh, group.summary.median_pace_s_per_km, unit)}
           note={group.summary.median_avg_hr_bpm == null ? 'brak tętna w wynikach' : `mediana tętna ${number.format(group.summary.median_avg_hr_bpm)} bpm`} icon="⇢" />
         <MetricCard label="Zmiana w ostatnich 28 dniach" value={percentText(group.trend.change_pct)}
@@ -432,16 +433,16 @@ function DecouplingPage() {
     const rows = group?.weekly ?? []
     return {
       animationDuration: 300,
-      tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+      tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
       grid: { top: 18, left: 48, right: 16, bottom: 30 },
-      xAxis: { type: 'category', data: rows.map((row) => row.week_start), axisLabel: { color: '#89958c', fontSize: 10, hideOverlap: true } },
-      yAxis: { type: 'value', name: '%', axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+      xAxis: { type: 'category', data: rows.map((row) => row.week_start), axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
+      yAxis: { type: 'value', name: '%', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
       series: [{
         name: 'Mediana dekuplażu [%]', type: 'line', connectNulls: false,
-        lineStyle: { width: 2, color: '#547e59' }, itemStyle: { color: '#547e59' },
+        lineStyle: { width: 2, color: color('accent') }, itemStyle: { color: color('accent') },
         data: rows.map((row) => ({
           value: row.median_decoupling_pct,
-          itemStyle: { color: row.window_complete ? '#547e59' : '#c9d0ca' },
+          itemStyle: { color: row.window_complete ? color('accent') : color('border-strong') },
         })),
       }],
     }
@@ -464,7 +465,7 @@ function DecouplingPage() {
     {report && group && <>
       <div className="metric-grid">
         <MetricCard label={`Mediana dekuplażu · ${group.label}`} value={percentText(group.summary.median_decoupling_pct)}
-          note={`z ${group.summary.sessions} uwzględnionych sesji w ${report.weeks} tyg.`} icon="◐" tone="dark" />
+          note={`z ${group.summary.sessions} uwzględnionych sesji w ${report.weeks} tyg.`} icon="◐" />
         <MetricCard label="Sesje uwzględnione" value={`${included} z ${sessions.length}`}
           note={`minimum ${Math.round(report.criteria.min_moving_s / 60)} min czasu ruchu`} icon="▤" />
         <MetricCard label="Tygodnie z wynikiem" value={`${group.weekly.filter((row) => row.median_decoupling_pct != null).length} z ${group.weekly.length}`}
@@ -528,9 +529,9 @@ const recoveryValue = (key: string, value: number | null) => {
 }
 const recoveryChartBase = {
   animationDuration: 300,
-  tooltip: { trigger: 'axis', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' } },
+  tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
   grid: { top: 44, left: 8, right: 16, bottom: 12, containLabel: true },
-  legend: { type: 'scroll' as const, top: 0, left: 0, right: 0, textStyle: { color: '#89958c', fontSize: 10 } },
+  legend: { type: 'scroll' as const, top: 0, left: 0, right: 0, textStyle: { color: color('text-muted'), fontSize: 12 } },
 }
 
 function RecoveryPage() {
@@ -555,27 +556,27 @@ function RecoveryPage() {
   const series = (key: string, scale = 1) => (report?.daily ?? []).map((row) => row.values[key] == null ? null : Number(row.values[key]) / scale)
   const chart = (name: string, lines: { label: string; data: (number | null)[]; color: string; dashed?: boolean }[], unit: string) => ({
     ...recoveryChartBase,
-    xAxis: { type: 'category', data: dates, axisLabel: { color: '#89958c', fontSize: 10, hideOverlap: true } },
-    yAxis: { type: 'value', name: unit, scale: true, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+    xAxis: { type: 'category', data: dates, axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
+    yAxis: { type: 'value', name: unit, scale: true, axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
     series: lines.map((line) => ({ name: line.label, type: 'line', connectNulls: false, showSymbol: true, symbolSize: 5,
       lineStyle: { width: 2, color: line.color, type: line.dashed ? 'dashed' : 'solid' }, itemStyle: { color: line.color }, data: line.data })),
     title: { text: name, show: false },
   })
   const hrvOption = chart('HRV', [
-    { label: 'HRV nocne [ms]', data: series('hrv_night_ms'), color: '#547e59' },
-    { label: 'HRV tygodniowe [ms]', data: series('hrv_weekly_ms'), color: '#8fb996' },
-    { label: 'Baseline dolna', data: series('hrv_baseline_low_ms'), color: '#c9d0ca', dashed: true },
-    { label: 'Baseline górna', data: series('hrv_baseline_upper_ms'), color: '#c9d0ca', dashed: true },
+    { label: 'HRV nocne [ms]', data: series('hrv_night_ms'), color: color('accent') },
+    { label: 'HRV tygodniowe [ms]', data: series('hrv_weekly_ms'), color: color('accent-light') },
+    { label: 'Baseline dolna', data: series('hrv_baseline_low_ms'), color: color('border-strong'), dashed: true },
+    { label: 'Baseline górna', data: series('hrv_baseline_upper_ms'), color: color('border-strong'), dashed: true },
   ], 'ms')
   const sleepOption = chart('Sen', [
-    { label: 'Czas snu [h]', data: series('sleep_s', 3600), color: '#3f6f8f' },
+    { label: 'Czas snu [h]', data: series('sleep_s', 3600), color: color('info') },
   ], 'h')
   const batteryOption = chart('Body Battery', [
-    { label: 'Naładowanie', data: series('body_battery_charged'), color: '#547e59' },
-    { label: 'Rozładowanie', data: series('body_battery_drained'), color: '#d3a764' },
+    { label: 'Naładowanie', data: series('body_battery_charged'), color: color('accent') },
+    { label: 'Rozładowanie', data: series('body_battery_drained'), color: color('amber') },
   ], 'pkt')
   const stressOption = chart('Stres', [
-    { label: 'Średni stres', data: series('stress_avg'), color: '#b8736a' },
+    { label: 'Średni stres', data: series('stress_avg'), color: color('chart-rose') },
   ], 'pkt')
   const metricByKey = (key: string) => report?.metrics.find((m) => m.key === key)
   const card = (key: string, label: string, value: (m: RecoveryMetric) => string) => {
@@ -686,16 +687,16 @@ function ZoneConfigChart({ profile }: { profile: ZoneSnapshot }) {
     const rangeText = (index: number) => uppers[index] == null ? `od ${number.format(floors[index])} bpm` : `${number.format(floors[index])}–${number.format(uppers[index] ?? 0)} bpm`
     return {
       animationDuration: 300,
-      tooltip: { trigger: 'item', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' },
+      tooltip: { trigger: 'item', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') },
         formatter: (raw: unknown) => { const index = (raw as { dataIndex: number }).dataIndex; return `${ZONE_ROWS[index]} – ${ZONE_NAMES[index]}: ${rangeText(index)}` } },
       grid: { top: 8, left: 8, right: 96, bottom: 24, containLabel: true },
-      xAxis: { type: 'value', min: axisMin, max: axisMax, name: 'bpm', nameTextStyle: { color: '#89958c', fontSize: 10 }, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
-      yAxis: { type: 'category', inverse: true, data: ZONE_ROWS.map((label, index) => `${label} – ${ZONE_NAMES[index]}`), axisLabel: { color: '#405347', fontSize: 11, fontWeight: 700 }, axisTick: { show: false }, axisLine: { show: false } },
+      xAxis: { type: 'value', min: axisMin, max: axisMax, name: 'bpm', nameTextStyle: { color: color('text-muted'), fontSize: 12 }, axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
+      yAxis: { type: 'category', inverse: true, data: ZONE_ROWS.map((label, index) => `${label} – ${ZONE_NAMES[index]}`), axisLabel: { color: color('text'), fontSize: 12, fontWeight: 700 }, axisTick: { show: false }, axisLine: { show: false } },
       series: [
         { name: 'offset', type: 'bar', stack: 'obecne', silent: true, itemStyle: { color: 'transparent' }, data: floors },
         { name: 'Obecne', type: 'bar', stack: 'obecne', barMaxWidth: 16,
-          label: { show: true, position: 'right', color: '#405347', fontSize: 11, formatter: (raw: unknown) => rangeText((raw as { dataIndex: number }).dataIndex) },
-          data: floors.map((floor, index) => ({ value: (uppers[index] ?? axisMax) - floor + (uppers[index] == null ? 0 : 1), itemStyle: { color: ZONE_COLORS[index], borderRadius: 6 } })) },
+          label: { show: true, position: 'right', color: color('text'), fontSize: 12, formatter: (raw: unknown) => rangeText((raw as { dataIndex: number }).dataIndex) },
+          data: floors.map((floor, index) => ({ value: (uppers[index] ?? axisMax) - floor + (uppers[index] == null ? 0 : 1), itemStyle: { color: color(ZONE_TOKENS[index]), borderRadius: 6 } })) },
       ],
     }
   }, [profile])
@@ -777,7 +778,7 @@ function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
 
 const ZONE_ROWS = ['S1', 'S2', 'S3', 'S4', 'S5']
 // Zone colours and names as in the reference design (S1 grey, S2 blue, S3 green, S4 orange, S5 red).
-const ZONE_COLORS = ['#94a3b8', '#3b82f6', '#22c55e', '#f97316', '#ef4444']
+const ZONE_TOKENS = ['zone-1', 'zone-2', 'zone-3', 'zone-4', 'zone-5'] as const
 const ZONE_NAMES = ['rozgrzewkowa', 'spokojna', 'aerobowa', 'progowa', 'maksymalna']
 
 // Bpm range of zone `index` (0-based) from the configuration in force; null when no configuration applies.
@@ -799,20 +800,20 @@ function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
   const option = useMemo(() => ({
     animationDuration: 300,
     tooltip: {
-      trigger: 'item', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' },
+      trigger: 'item', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') },
       formatter: (raw: unknown) => {
         const point = raw as { seriesIndex: number; dataIndex: number; value: number }
         const bounds = zoneBounds(rows[point.dataIndex].zone_reference.snapshot, point.seriesIndex)
         return `${ZONE_SECONDS[point.seriesIndex][1]} – ${ZONE_NAMES[point.seriesIndex]}: ${bounds ?? 'granice nieznane'}<br/>${number.format(point.value)} min`
       },
     },
-    legend: { top: 0, left: 0, itemGap: 14, itemWidth: 12, itemHeight: 12, icon: 'roundRect', textStyle: { color: '#5b6a60', fontSize: 11 }, data: ZONE_SECONDS.map(([, label], index) => `${label} – ${ZONE_NAMES[index]}`) },
+    legend: { top: 0, left: 0, itemGap: 14, itemWidth: 12, itemHeight: 12, icon: 'roundRect', textStyle: { color: color('text-muted'), fontSize: 12 }, data: ZONE_SECONDS.map(([, label], index) => `${label} – ${ZONE_NAMES[index]}`) },
     grid: { top: ZONE_GRID_TOP, left: 8, right: 16, bottom: ZONE_GRID_BOTTOM, containLabel: false },
-    xAxis: { type: 'value', name: 'minuty w strefach', nameTextStyle: { color: '#89958c', fontSize: 10 }, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+    xAxis: { type: 'value', name: 'minuty w strefach', nameTextStyle: { color: color('text-muted'), fontSize: 12 }, axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
     yAxis: { type: 'category', data: rows.map((row) => row.activity_id), axisLabel: { show: false }, axisTick: { show: false }, axisLine: { show: false } },
     series: ZONE_SECONDS.map(([key, label], index) => ({
       name: `${label} – ${ZONE_NAMES[index]}`, type: 'bar', stack: 'zones', barMaxWidth: 18,
-      itemStyle: { color: ZONE_COLORS[index], borderColor: '#fff', borderWidth: 1 },
+      itemStyle: { color: color(ZONE_TOKENS[index]), borderColor: color('surface'), borderWidth: 1 },
       data: rows.map((row) => {
         const seconds = row.garmin_reported.zones_s[key]
         return seconds == null ? 0 : Math.round(seconds / 6) / 10
@@ -925,9 +926,9 @@ function ActivityDetailPage() {
     ...(item.gap_before ? [null] : []), item[key] ?? null,
   ])
   const expandedLabels = records.flatMap((item, index) => item.gap_before ? ['', labels[index]] : [labels[index]])
-  const hrOption = { tooltip: { trigger: 'axis' }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: '#87938a', fontSize: 9, hideOverlap: true } }, yAxis: { type: 'value', name: 'bpm', axisLabel: { color: '#87938a', fontSize: 10 }, splitLine: { lineStyle: { color: '#edf1ed' } } }, series: [{ type: 'line', name: 'Tętno', data: withGaps('hr_bpm'), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: '#cc6e68' }, itemStyle: { color: '#cc6e68' } }] }
-  const speedOption = { tooltip: { trigger: 'axis', valueFormatter: (value: number | null) => { if (value == null) return 'brak'; const minutes = Math.floor(value); return `${minutes}:${String(Math.round((value - minutes) * 60)).padStart(2, '0')} /km` } }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: '#87938a', fontSize: 9, hideOverlap: true } }, yAxis: { type: 'value', inverse: true, name: 'min/km', axisLabel: { color: '#87938a', fontSize: 10 }, splitLine: { lineStyle: { color: '#edf1ed' } } }, series: [{ type: 'line', name: 'Tempo', data: withGaps('speed_mps').map((value) => value == null || value <= 0 ? null : 1000 / value / 60), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: '#6486a1' }, itemStyle: { color: '#6486a1' } }] }
-  const cadenceOption = { tooltip: { trigger: 'axis', valueFormatter: (value: number | null) => value == null ? 'brak' : `${number.format(value)} rpm` }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: '#87938a', fontSize: 9, hideOverlap: true } }, yAxis: { type: 'value', name: 'rpm', axisLabel: { color: '#87938a', fontSize: 10 }, splitLine: { lineStyle: { color: '#edf1ed' } } }, series: [{ type: 'line', name: 'Kadencja', data: withGaps('cadence_rpm'), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: '#8a79a8' }, itemStyle: { color: '#8a79a8' } }] }
+  const hrOption = { tooltip: { trigger: 'axis' }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } }, yAxis: { type: 'value', name: 'bpm', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } }, series: [{ type: 'line', name: 'Tętno', data: withGaps('hr_bpm'), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: color('chart-rose') }, itemStyle: { color: color('chart-rose') } }] }
+  const speedOption = { tooltip: { trigger: 'axis', valueFormatter: (value: number | null) => { if (value == null) return 'brak'; const minutes = Math.floor(value); return `${minutes}:${String(Math.round((value - minutes) * 60)).padStart(2, '0')} /km` } }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } }, yAxis: { type: 'value', inverse: true, name: 'min/km', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } }, series: [{ type: 'line', name: 'Tempo', data: withGaps('speed_mps').map((value) => value == null || value <= 0 ? null : 1000 / value / 60), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: color('info') }, itemStyle: { color: color('info') } }] }
+  const cadenceOption = { tooltip: { trigger: 'axis', valueFormatter: (value: number | null) => value == null ? 'brak' : `${number.format(value)} rpm` }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } }, yAxis: { type: 'value', name: 'rpm', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } }, series: [{ type: 'line', name: 'Kadencja', data: withGaps('cadence_rpm'), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: color('chart-violet') }, itemStyle: { color: color('chart-violet') } }] }
   if (loading) return <><PageHeader title="Szczegóły aktywności" subtitle="Wczytuję dane FIT…" /><Card><EmptyState title="Wczytuję trening…" text=" " /></Card></>
   if (error || !data) return <><PageHeader title="Nie znaleziono aktywności" subtitle="Nie udało się wczytać szczegółów lokalnego treningu." /><ErrorState error={error ?? 'Brak danych'} retry={() => void load()} /><Link className="back-link" to="/activities">← Wróć do aktywności</Link></>
   const activity = data.activity
@@ -936,7 +937,7 @@ function ActivityDetailPage() {
   return <>
     <Link className="back-link" to="/activities">← Wszystkie aktywności</Link>
     <PageHeader title={activity.activity_name || categoryName(activity.category)} subtitle={`${formatDate(activity.local_date)} · ${categoryName(activity.category)} · Garmin: ${activity.garmin_type || 'brak typu'}`} action={<Badge tone={fitData.status === 'decoded' ? 'green' : fitData.status === 'error' ? 'amber' : 'neutral'}>FIT: {fitData.status}</Badge>} />
-    <div className="metric-grid detail-metrics"><MetricCard label="Dystans" value={session ? preciseDistance(session.distance_m) : '—'} note={session ? 'pojedyncza sesja FIT' : 'brak pojedynczej sesji'} icon="↗" tone="dark" /><MetricCard label="Czas aktywny" value={session ? preciseDuration(session.timer_s) : '—'} note={session ? 'czas timera FIT' : '—'} icon="◷" /><MetricCard label="Średnie tętno" value={session?.average_hr_bpm == null ? '—' : `${number.format(session.average_hr_bpm)} bpm`} note={session?.average_cadence_rpm == null ? (session?.max_hr_bpm == null ? 'brak maksimum' : `maks. ${number.format(session.max_hr_bpm)} bpm`) : `kadencja ${number.format(session.average_cadence_rpm)} rpm`} icon="♡" /><MetricCard label="Obciążenie Garmin" value={activity.training_load == null ? '—' : number.format(activity.training_load)} note="wartość z Garmin Connect" icon="⌁" /></div>
+    <div className="metric-grid detail-metrics"><MetricCard label="Dystans" value={session ? preciseDistance(session.distance_m) : '—'} note={session ? 'pojedyncza sesja FIT' : 'brak pojedynczej sesji'} icon="↗" /><MetricCard label="Czas aktywny" value={session ? preciseDuration(session.timer_s) : '—'} note={session ? 'czas timera FIT' : '—'} icon="◷" /><MetricCard label="Średnie tętno" value={session?.average_hr_bpm == null ? '—' : `${number.format(session.average_hr_bpm)} bpm`} note={session?.average_cadence_rpm == null ? (session?.max_hr_bpm == null ? 'brak maksimum' : `maks. ${number.format(session.max_hr_bpm)} bpm`) : `kadencja ${number.format(session.average_cadence_rpm)} rpm`} icon="♡" /><MetricCard label="Obciążenie Garmin" value={activity.training_load == null ? '—' : number.format(activity.training_load)} note="wartość z Garmin Connect" icon="⌁" /></div>
     {fitData.status !== 'decoded' && <Card className="fit-notice"><strong>Nie ma zdekodowanych danych FIT</strong><p>Status: {fitData.status}{fitData.reason ? ` · ${fitData.reason}` : ''}. Po synchronizacji lub imporcie FIT widok pokaże sesje, okrążenia i próbki.</p></Card>}
     {fitData.status === 'decoded' && <div className="detail-grid"><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">PLIK FIT</p><h2>Tętno w czasie</h2></div><Badge>{fitData.record_count.toLocaleString('pl-PL')} próbek</Badge></div>{records.some((item) => item.hr_bpm != null) ? <EChartsReactCore echarts={echarts} option={hrOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek tętna" text="Aktywność nie zawiera wartości HR w rekordach FIT." />}</Card><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">PRĘDKOŚĆ</p><h2>Tempo z FIT</h2></div></div>{records.some((item) => item.speed_mps != null) ? <EChartsReactCore echarts={echarts} option={speedOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek prędkości" text="Ten typ aktywności może nie zawierać prędkości." />}</Card><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">KADENCJA</p><h2>Rytm biegu</h2></div></div>{records.some((item) => item.cadence_rpm != null) ? <EChartsReactCore echarts={echarts} option={cadenceOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek kadencji" text="Ten plik FIT nie zawiera danych kadencji." />}</Card><Card className="laps-card"><div className="panel-heading"><div><p className="eyebrow">OKRĄŻENIA</p><h2>Podział sesji FIT</h2></div><span className="muted small">{fitData.sessions.length} sesje · {fitData.laps.length} okrążenia</span></div>{fitData.sessions.length > 1 && <div className="table-scroll"><table><thead><tr><th>Sesja</th><th>Sport</th><th>Czas</th><th>Dystans</th><th>Śr. HR</th></tr></thead><tbody>{fitData.sessions.map((item) => <tr key={item.seq}><td>{item.seq}</td><td>{item.sport || '—'}</td><td>{preciseDuration(item.timer_s)}</td><td>{preciseDistance(item.distance_m)}</td><td>{item.average_hr_bpm == null ? '—' : number.format(item.average_hr_bpm)}</td></tr>)}</tbody></table></div>}{fitData.laps.length ? <div className="table-scroll"><table><thead><tr><th>Okrążenie</th><th>Czas</th><th>Dystans</th><th>Śr. HR</th><th>Maks. HR</th></tr></thead><tbody>{fitData.laps.map((lap) => <tr key={lap.seq}><td>{lap.seq}</td><td>{preciseDuration(lap.timer_s)}</td><td>{preciseDistance(lap.distance_m)}</td><td>{lap.average_hr_bpm == null ? '—' : number.format(lap.average_hr_bpm)}</td><td>{lap.max_hr_bpm == null ? '—' : number.format(lap.max_hr_bpm)}</td></tr>)}</tbody></table></div> : <EmptyState title="Brak okrążeń FIT" text="Plik może zawierać tylko podsumowanie sesji." />}</Card><Card className="fit-source-card"><div className="panel-heading"><div><p className="eyebrow">JAKOŚĆ DANYCH</p><h2>Źródła i luki</h2></div></div><p className="data-note">Odczyt FIT: {fitData.sampled ? `wyświetlono próbkę co ${fitData.sample_stride} rekordów` : 'wszystkie rekordy'}.</p>{fitData.gaps_count ? <p className="data-note">Wykryto {fitData.gaps_count} przerw dłuższych niż 10 s. Wykresy nie łączą tych fragmentów.</p> : <p className="data-note">Nie wykryto przerw dłuższych niż 10 s.</p>}{fitData.garmin_reported_zones && <div className="zone-tags">{Object.entries(fitData.garmin_reported_zones).map(([key, value]) => <span key={key}>{key.replace('_s', '').toUpperCase()} <b>{value == null ? '—' : preciseDuration(value)}</b></span>)}</div>}</Card></div>}
     <FeedbackPanel activityId={activity.activity_id} />
