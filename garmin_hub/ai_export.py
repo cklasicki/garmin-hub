@@ -173,8 +173,8 @@ def _build(db,days,end):
     wellness=[{"date":(start+timedelta(days=i)).isoformat(),"sources":well[(start+timedelta(days=i)).isoformat()]}
               for i in range(days)]
     profiles=[]
-    for r in db.execute("SELECT * FROM hr_zone_snapshots WHERE captured_utc="
-                        "(SELECT MAX(captured_utc) FROM hr_zone_snapshots) ORDER BY sport"):
+    for r in db.execute("SELECT s.* FROM hr_zone_snapshots s WHERE s.captured_utc="
+                        "(SELECT MAX(t.captured_utc) FROM hr_zone_snapshots t WHERE t.sport=s.sport) ORDER BY s.sport"):
         profiles.append({"captured_date_utc":_date_of_timestamp(r["captured_utc"]),
                          "sport":_enum(r["sport"],SPORTS),"method":_enum(r["method"],METHODS),
                          **{k:_num(r[k]) for k in ("max_hr","resting_hr","threshold_hr",*(f"z{i}_floor" for i in range(1,6)))}})

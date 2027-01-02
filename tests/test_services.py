@@ -21,7 +21,7 @@ class ServiceTests(unittest.TestCase):
     def test_service_methods_keep_existing_offline_contracts(self):
         self.services.import_cached_activities()
         status = self.services.database_status()
-        self.assertEqual(status["schema_version"], 5)
+        self.assertEqual(status["schema_version"], 6)
         report = self.services.weekly_report(weeks=2, end=date(2026, 12, 28))
         self.assertEqual(report["end_date"], "2026-12-28")
         context = self.services.training_context(days=7, end=date(2026, 12, 28))

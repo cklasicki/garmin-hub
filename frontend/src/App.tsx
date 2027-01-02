@@ -6,9 +6,9 @@ import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import EChartsReactCore from 'echarts-for-react/lib/core'
-import { BrowserRouter, Link, NavLink, Route, Routes, useParams } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { api, categoryName, distance, duration, formatDate, number, preciseDistance, preciseDuration } from './api'
-import type { Activity, ActivityDetail, ActivityPage, Dashboard, DecouplingReport, EfficiencyReport, EfficiencyScope, RecoveryDashboard, RecoveryMetric, LoadReport, Settings, SyncStatus, TrainingGoal } from './api'
+import type { Activity, ActivityDetail, ActivityPage, Dashboard, DecouplingReport, EfficiencyReport, EfficiencyScope, RecoveryDashboard, RecoveryMetric, LoadReport, Settings, SyncStatus, TrainingGoal, ZoneActivity, ZoneQuality, ZoneSnapshot } from './api'
 import { Badge, Button, Card } from './components/ui'
 import './App.css'
 
@@ -134,6 +134,7 @@ function DashboardPage() {
       <Card className="category-card"><div className="panel-heading"><div><p className="eyebrow">RODZAJE</p><h2>Podział aktywności</h2></div></div>{dashboard?.categories.length ? <div className="category-list">{dashboard.categories.map((item, index) => <div className="category-row" key={item.category}><span className={`category-dot category-dot-${index % 4}`} /><span className="category-name">{categoryName(item.category)}</span><div className="category-bar"><i style={{ width: `${dashboard.summary.activities ? item.activities / dashboard.summary.activities * 100 : 0}%` }} /></div><strong>{item.activities}</strong></div>)}</div> : <EmptyState title={loading ? 'Wczytuję podział…' : 'Brak kategorii'} text="" />}</Card>
       <GoalPanel key={dashboard?.goal.goal?.updated_utc ?? dashboard?.goal.status ?? 'goal-loading'} goal={dashboard?.goal.goal ?? null} onSaved={refreshFinished} />
     </div>
+    <ZonesSection refreshToken={freshness?.last_import_utc ?? null} />
     <div className="freshness-line"><span className="status-pulse" />Źródło: lokalna baza SQLite <span>·</span> ostatni import {freshness?.last_import_utc ? new Date(freshness.last_import_utc).toLocaleString('pl-PL') : 'brak danych'} <span>·</span> sync: {freshness?.last_sync_status ?? 'brak danych'}</div>
   </>
 }
@@ -647,6 +648,203 @@ function RecoveryPage() {
       </div>
     </>}
   </>
+}
+
+const ZONE_SPORT_LABEL: Record<string, string> = { RUNNING: 'Bieg', WALKING: 'Spacer', DEFAULT: 'Pozostałe (domyślna)' }
+const ZONE_REFERENCE_LABEL: Record<string, string> = { observed_snapshot: 'zaobserwowana konfiguracja' }
+const ZONE_REASON_LABEL: Record<string, string> = {
+  before_first_zone_sync: 'aktywność sprzed pierwszej synchronizacji stref',
+  no_zone_snapshot: 'brak zapisanej konfiguracji stref',
+  change_window_between_syncs: 'konfiguracja mogła się zmienić między synchronizacjami',
+  after_last_zone_sync: 'aktywność po ostatniej synchronizacji stref',
+  activity_start_unknown: 'brak czasu startu aktywności',
+  zone_reference_unknown: 'nieznana konfiguracja w czasie aktywności',
+  garmin_zone_values_missing: 'brak czasów stref Garmin',
+  garmin_zone_values_incomplete: 'niepełne czasy stref Garmin',
+  no_fit_session: 'brak sesji FIT',
+  multiple_fit_sessions: 'więcej niż jedna sesja FIT',
+  fit_timer_windows_unavailable: 'nie można odtworzyć aktywnego czasu z FIT',
+  no_fit_samples: 'brak próbek tętna w FIT',
+  fit_sample_gaps: 'przerwy w próbkach FIT',
+  fit_coverage_unavailable: 'brak danych o pokryciu próbkami',
+  zone_boundaries_not_proven: 'granice stref nieudowodnione',
+  single_zone_observation: 'konfiguracja zaobserwowana tylko w jednej synchronizacji',
+}
+const ZONE_FLAG_LABEL: Record<string, string> = {
+  zone_sum_exceeds_active_time: 'suma czasów stref przekracza czas aktywny',
+  possible_milliseconds: 'możliwe milisekundy zamiast sekund',
+  negative_zone_time: 'ujemny czas w strefie',
+  zone_time_not_numeric: 'czas strefy nie jest liczbą',
+  floor_out_of_range: 'granica strefy poza zakresem 0–300 bpm',
+  floors_not_increasing: 'granice stref nie rosną',
+}
+const ZONE_SECONDS: [string, string][] = [['z1_s', 'Strefa 1'], ['z2_s', 'Strefa 2'], ['z3_s', 'Strefa 3'], ['z4_s', 'Strefa 4'], ['z5_s', 'Strefa 5']]
+const zoneReasonText = (reason: string | null | undefined) => reason ? (ZONE_REASON_LABEL[reason] ?? reason) : ''
+const zoneReasonsText = (reasons: string[]) => reasons.map((reason) => ZONE_REASON_LABEL[reason] ?? reason).join(' · ')
+const signedSeconds = (value: number) => `${value > 0 ? '+' : ''}${number.format(value)} s`
+const signedPoints = (value: number) => `${value > 0 ? '+' : ''}${number.format(value)} p.p.`
+const snapshotFloors = (snapshot: ZoneSnapshot) => [snapshot.z1_floor, snapshot.z2_floor, snapshot.z3_floor, snapshot.z4_floor, snapshot.z5_floor]
+
+// Zone ranges on one bpm axis: one bar per zone in its colour, range written on the right.
+// Only the configuration in force is available from the API.
+function ZoneConfigChart({ profile }: { profile: ZoneSnapshot }) {
+  const option = useMemo(() => {
+    const floors = snapshotFloors(profile)
+    const uppers: (number | null)[] = floors.map((_floor, index) => index < 4 ? floors[index + 1] - 1 : profile.max_hr)
+    const axisMin = Math.max(0, floors[0] - 10)
+    const axisMax = Math.max(profile.max_hr ?? 0, floors[4]) + 10
+    const rangeText = (index: number) => uppers[index] == null ? `od ${number.format(floors[index])} bpm` : `${number.format(floors[index])}–${number.format(uppers[index] ?? 0)} bpm`
+    return {
+      animationDuration: 300,
+      tooltip: { trigger: 'item', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' },
+        formatter: (raw: unknown) => { const index = (raw as { dataIndex: number }).dataIndex; return `${ZONE_ROWS[index]} – ${ZONE_NAMES[index]}: ${rangeText(index)}` } },
+      grid: { top: 8, left: 8, right: 96, bottom: 24, containLabel: true },
+      xAxis: { type: 'value', min: axisMin, max: axisMax, name: 'bpm', nameTextStyle: { color: '#89958c', fontSize: 10 }, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+      yAxis: { type: 'category', inverse: true, data: ZONE_ROWS.map((label, index) => `${label} – ${ZONE_NAMES[index]}`), axisLabel: { color: '#405347', fontSize: 11, fontWeight: 700 }, axisTick: { show: false }, axisLine: { show: false } },
+      series: [
+        { name: 'offset', type: 'bar', stack: 'obecne', silent: true, itemStyle: { color: 'transparent' }, data: floors },
+        { name: 'Obecne', type: 'bar', stack: 'obecne', barMaxWidth: 16,
+          label: { show: true, position: 'right', color: '#405347', fontSize: 11, formatter: (raw: unknown) => rangeText((raw as { dataIndex: number }).dataIndex) },
+          data: floors.map((floor, index) => ({ value: (uppers[index] ?? axisMax) - floor + (uppers[index] == null ? 0 : 1), itemStyle: { color: ZONE_COLORS[index], borderRadius: 6 } })) },
+      ],
+    }
+  }, [profile])
+  return <EChartsReactCore echarts={echarts} option={option} style={{ height: 210 }} notMerge />
+}
+
+function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
+  const [range] = useState(() => recentRange(30))
+  const [data, setData] = useState<{ profiles: ZoneSnapshot[]; history: ZoneActivity[]; quality: ZoneQuality } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const load = useCallback(async () => {
+    setLoading(true); setError(null)
+    try {
+      const [profiles, history, quality] = await Promise.all([api.zoneProfiles(), api.zoneHistory(20), api.zoneQuality(range[0], range[1])])
+      setData({ profiles: profiles.items, history: history.items, quality })
+    } catch (reason) { setData(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu stref tętna') }
+    finally { setLoading(false) }
+  }, [range])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load() }, 0)
+    return () => window.clearTimeout(timer)
+  }, [load, refreshToken])
+  const history = data?.history ?? []
+  const quality = data?.quality
+  const compared = history.filter((item) => item.rest_vs_fit.status === 'compared')
+  return <section className="zones-section" aria-labelledby="zones-title">
+    <div className="panel-heading"><div><p className="eyebrow">STREFY</p><h2 id="zones-title">Strefy tętna i jakość danych</h2></div><span className="muted small">jakość: {formatDate(range[0])} – {formatDate(range[1])}</span></div>
+    {error && <ErrorState error={error} retry={() => void load()} />}
+    <div className="zones-grid">
+      <Card className="zones-card">
+        <p className="eyebrow">KONFIGURACJA</p><h2>Konfiguracja stref</h2>
+        {data?.profiles.length ? data.profiles.map((profile) => <div className="zone-block" key={profile.sport}>
+          <div className="zone-block-head"><strong>{ZONE_SPORT_LABEL[profile.sport] ?? profile.sport}</strong><span className="muted small">pobrano {formatDate(profile.captured_utc)} · obserwacje: {profile.observations}</span></div>
+          <ZoneConfigChart profile={profile} />
+          <p className="zone-reason">{profile.boundary_basis === 'observed_between_syncs' ? 'Zaobserwowano w kilku synchronizacjach; okres obowiązywania nadal nieudowodniony.' : 'Zaobserwowano w jednej synchronizacji.'}</p>
+        </div>) : <EmptyState title={loading ? 'Wczytuję strefy…' : 'Brak konfiguracji stref'} text={loading ? ' ' : 'Uruchom synchronizację, aby pobrać granice stref z Garmin.'} />}
+        <p className="zone-warning"><b>Granice historyczne nieudowodnione.</b> Garmin zwraca tylko bieżącą konfigurację. Data pobrania nie oznacza, od kiedy konfiguracja obowiązywała.</p>
+      </Card>
+      <Card className="zones-card">
+        <p className="eyebrow">JAKOŚĆ</p><h2>Jakość danych</h2>
+        {quality ? <>
+          <div className="zone-values"><span><b>{number.format(quality.activities)}</b> aktywności w zakresie</span><span><b>{number.format(quality.activities_with_flags)}</b> z flagami</span><span><b>{number.format(quality.garmin_zone_values.garmin_zone_values_missing ?? 0)}</b> bez czasów stref</span></div>
+          {Object.keys(quality.flags).length ? <ul className="zone-flags">{Object.entries(quality.flags).map(([code, count]) => <li key={code}>{ZONE_FLAG_LABEL[code] ?? code}: <b>{number.format(count)}</b></li>)}</ul> : <p className="muted small">Brak flag jakości w wybranym zakresie.</p>}
+          {Object.keys(quality.profile_flags).length ? <ul className="zone-flags">{Object.entries(quality.profile_flags).map(([sport, codes]) => <li key={sport}>{ZONE_SPORT_LABEL[sport] ?? sport}: {codes.map((code) => ZONE_FLAG_LABEL[code] ?? code).join(', ')}</li>)}</ul> : null}
+          <p className="data-note">Wartości z flagami nie są poprawiane. Jednostki czasu stref (sekundy) pozostają założeniem do porównania na żywych danych.</p>
+        </> : <EmptyState title={loading ? 'Liczę jakość…' : 'Brak danych o jakości'} text={loading ? ' ' : 'Zsynchronizuj aktywności, aby zobaczyć raport.'} />}
+      </Card>
+      <Card className="zones-card zones-wide">
+        <p className="eyebrow">HISTORIA</p><h2>Historia aktywności</h2>
+        <ZoneBandsChart items={history} />
+        {history.length ? <div className="table-scroll"><table><thead><tr><th>Data</th><th>Aktywność</th><th>Konfiguracja</th><th>Pokrycie FIT</th><th>Flagi jakości</th></tr></thead><tbody>
+          {history.map((item) => <tr key={item.activity_id}>
+            <td><Link className="zone-link" to={`/activities/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)}</Link></td>
+            <td><Link className="zone-link" to={`/activities/${encodeURIComponent(item.activity_id)}`}>{categoryName(item.category)}</Link><span className="muted small zone-reason"> sport strefowy: {ZONE_SPORT_LABEL[item.zone_sport] ?? item.zone_sport}</span></td>
+            <td>{item.zone_reference.status === 'observed_snapshot' ? ZONE_REFERENCE_LABEL.observed_snapshot : 'brak obowiązującej konfiguracji'}<span className="muted small zone-reason">{zoneReasonText(item.zone_reference.reason)}</span></td>
+            <td>{item.fit_estimate.coverage_pct == null ? '—' : `${number.format(item.fit_estimate.coverage_pct)} %`}<span className="muted small zone-reason">{item.fit_estimate.coverage_pct == null ? zoneReasonText(item.fit_estimate.reason) : ''}</span></td>
+            <td>{item.quality_flags.length ? item.quality_flags.map((code) => ZONE_FLAG_LABEL[code] ?? code).join(', ') : 'brak'}</td>
+          </tr>)}
+        </tbody></table></div> : <EmptyState title={loading ? 'Wczytuję historię…' : 'Brak aktywności z czasami stref'} text={loading ? ' ' : 'Po synchronizacji pojawią się tutaj czasy Garmin.'} />}
+      </Card>
+      <Card className="zones-card zones-wide">
+        <p className="eyebrow">PORÓWNANIE</p><h2>Porównanie REST vs FIT</h2>
+        <p className="data-note">Różnica to czas z Garmin minus szacunek z próbek FIT, liczony tylko przy konfiguracji zaobserwowanej w czasie aktywności. Niepewność opisuje pokrycie próbkami i nieudowodnione granice.</p>
+        {compared.length ? <div className="zone-compare-list">{compared.map((item) => {
+          const diff = item.rest_vs_fit.difference_s ?? {}
+          const points = item.rest_vs_fit.difference_pct_points ?? {}
+          return <div className="zone-block" key={item.activity_id}>
+            <div className="zone-block-head"><strong>{formatDate(item.local_date)} · {categoryName(item.category)}</strong><span className="muted small">pokrycie próbkami {item.fit_estimate.coverage_pct == null ? '—' : `${number.format(item.fit_estimate.coverage_pct)} %`}</span></div>
+            <div className="zone-values">{ZONE_SECONDS.map(([key, label]) => <span key={key}><b>{label}</b> {signedSeconds(diff[key] ?? 0)} ({signedPoints(points[key] ?? 0)})</span>)}</div>
+            <p className="zone-reason">Niepewność ({item.rest_vs_fit.uncertainty.level === 'high' ? 'wysoka' : 'średnia'}): {zoneReasonsText(item.rest_vs_fit.uncertainty.reasons)}</p>
+          </div>
+        })}</div> : <EmptyState title={loading ? 'Liczę porównania…' : 'Brak porównań REST vs FIT'} text={loading ? ' ' : 'Potrzebne są próbki tętna FIT oraz czasy Garmin w konfiguracji zaobserwowanej w czasie aktywności.'} />}
+        {history.length > compared.length && !loading ? <p className="muted small">Bez porównania: {number.format(history.length - compared.length)} z {number.format(history.length)} ostatnich aktywności.</p> : null}
+      </Card>
+    </div>
+  </section>
+}
+
+const ZONE_ROWS = ['S1', 'S2', 'S3', 'S4', 'S5']
+// Zone colours and names as in the reference design (S1 grey, S2 blue, S3 green, S4 orange, S5 red).
+const ZONE_COLORS = ['#94a3b8', '#3b82f6', '#22c55e', '#f97316', '#ef4444']
+const ZONE_NAMES = ['rozgrzewkowa', 'spokojna', 'aerobowa', 'progowa', 'maksymalna']
+
+// Bpm range of zone `index` (0-based) from the configuration in force; null when no configuration applies.
+function zoneBounds(snapshot: ZoneSnapshot | null, index: number): string | null {
+  if (!snapshot) return null
+  const floors = snapshotFloors(snapshot)
+  if (index < 4) return `od ${number.format(floors[index])} do ${number.format(floors[index + 1] - 1)} bpm`
+  return snapshot.max_hr != null ? `od ${number.format(floors[index])} do ${number.format(snapshot.max_hr)} bpm` : `od ${number.format(floors[index])} bpm`
+}
+
+// Row geometry shared by the HTML label column and the ECharts grid, so each link sits beside its bar.
+const ZONE_ROW_PX = 34
+const ZONE_GRID_TOP = 40
+const ZONE_GRID_BOTTOM = 24
+
+function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
+  const navigate = useNavigate()
+  const rows = useMemo(() => items.filter((item) => (item.garmin_reported.total_s ?? 0) > 0).slice().reverse(), [items])
+  const option = useMemo(() => ({
+    animationDuration: 300,
+    tooltip: {
+      trigger: 'item', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' },
+      formatter: (raw: unknown) => {
+        const point = raw as { seriesIndex: number; dataIndex: number; value: number }
+        const bounds = zoneBounds(rows[point.dataIndex].zone_reference.snapshot, point.seriesIndex)
+        return `${ZONE_SECONDS[point.seriesIndex][1]} – ${ZONE_NAMES[point.seriesIndex]}: ${bounds ?? 'granice nieznane'}<br/>${number.format(point.value)} min`
+      },
+    },
+    legend: { top: 0, left: 0, itemGap: 14, itemWidth: 12, itemHeight: 12, icon: 'roundRect', textStyle: { color: '#5b6a60', fontSize: 11 }, data: ZONE_SECONDS.map(([, label], index) => `${label} – ${ZONE_NAMES[index]}`) },
+    grid: { top: ZONE_GRID_TOP, left: 8, right: 16, bottom: ZONE_GRID_BOTTOM, containLabel: false },
+    xAxis: { type: 'value', name: 'minuty w strefach', nameTextStyle: { color: '#89958c', fontSize: 10 }, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+    yAxis: { type: 'category', data: rows.map((row) => row.activity_id), axisLabel: { show: false }, axisTick: { show: false }, axisLine: { show: false } },
+    series: ZONE_SECONDS.map(([key, label], index) => ({
+      name: `${label} – ${ZONE_NAMES[index]}`, type: 'bar', stack: 'zones', barMaxWidth: 18,
+      itemStyle: { color: ZONE_COLORS[index], borderColor: '#fff', borderWidth: 1 },
+      data: rows.map((row) => {
+        const seconds = row.garmin_reported.zones_s[key]
+        return seconds == null ? 0 : Math.round(seconds / 6) / 10
+      }),
+    })),
+  }), [rows])
+  if (!rows.length) return <EmptyState title="Brak czasów stref do wykresu" text="Garmin nie zwrócił czasów stref dla wybranych aktywności." />
+  const reference = rows.find((item) => item.zone_reference.snapshot)?.zone_reference.snapshot ?? null
+  const height = rows.length * ZONE_ROW_PX + ZONE_GRID_TOP + ZONE_GRID_BOTTOM
+  // ECharts draws the first category at the bottom, so labels are listed newest-first from the top in the same order.
+  const labelled = [...rows].reverse()
+  return <div className="zone-bands">
+    <p className="data-note"><b>Granice stref</b> {reference ? ZONE_SECONDS.map(([, label], index) => `${label.replace('Strefa ', 'Z')} ${zoneBounds(reference, index)}`).join(' · ') : 'nieznane: brak konfiguracji w czasie aktywności'}</p>
+    <div className="zone-time-chart" style={{ height }}>
+      <div className="zone-time-labels" style={{ paddingTop: ZONE_GRID_TOP, paddingBottom: ZONE_GRID_BOTTOM }}>
+        {labelled.map((item) => <Link key={item.activity_id} className="zone-link zone-time-label" style={{ height: ZONE_ROW_PX }} to={`/activities/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)} · {categoryName(item.category)}</Link>)}
+      </div>
+      <EChartsReactCore echarts={echarts} option={option} style={{ height }} notMerge
+        onEvents={{ click: (params: unknown) => navigate(`/activities/${encodeURIComponent(rows[(params as { dataIndex: number }).dataIndex].activity_id)}`) }} />
+    </div>
+    <p className="muted small">Kliknij pozycję legendy, aby włączyć lub wyłączyć strefę. Kliknij datę, typ lub słupek, aby otworzyć aktywność.</p>
+  </div>
 }
 
 function MetricCard({ label, value, note, icon, tone }: { label: string; value: string; note: string; icon: string; tone?: 'dark' }) {

@@ -89,6 +89,35 @@ export type ActivityDetail = {
     garmin_reported_zones: Record<string, number | null> | null
   }
 }
+export type ZoneSnapshot = {
+  sport: string; captured_utc: string; first_seen_utc: string; last_seen_utc: string; observations: number
+  boundary_basis: 'unproven' | 'observed_between_syncs'; valid_from: null; valid_to: null
+  historical_boundaries_known: false; method: string | null; max_hr: number | null; resting_hr: number | null
+  threshold_hr: number | null; z1_floor: number; z2_floor: number; z3_floor: number; z4_floor: number; z5_floor: number
+}
+export type ZoneActivity = {
+  activity_id: string; local_date: string | null; category: string; zone_sport: string
+  reported_total_s: number | null; historical_boundaries_known: false
+  garmin_reported: { source: string; zones_s: Record<string, number | null>; total_s: number | null; reason: string | null }
+  zone_reference: { status: 'observed_snapshot' | 'none' | 'unknown'; reason: string | null; snapshot: ZoneSnapshot | null }
+  fit_estimate: {
+    source: string; status: 'available' | 'unavailable'; reason: string | null; active_s: number | null
+    zones_s: Record<string, number> | null; coverage_pct: number | null
+  }
+  rest_vs_fit: {
+    status: 'compared' | 'unavailable'; reason: string | null
+    difference_s: Record<string, number> | null; difference_pct_points: Record<string, number> | null
+    uncertainty: { level: 'medium' | 'high'; reasons: string[] }
+  }
+  quality_flags: string[]
+}
+export type ZoneQuality = {
+  start_date: string; end_date: string; activities: number; activities_without_local_date: number
+  activities_with_flags: number; flags: Record<string, number>; profile_flags: Record<string, string[]>
+  garmin_zone_values: Record<string, number>; zone_reference: Record<string, number>
+  zone_reference_reasons: Record<string, number>; fit_estimate: Record<string, number>
+  historical_boundaries_known: false
+}
 export type SyncStatus = {
   status: string; job_id: string | null; stage: string | null
   progress: { current: number; total: number | null } | null
@@ -238,6 +267,9 @@ export const api = {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(goal),
   }),
   clearGoal: () => request<{ status: string; goal: null }>('/api/v1/goal', { method: 'DELETE' }),
+  zoneProfiles: () => request<{ items: ZoneSnapshot[]; historical_boundaries_known: false; valid_period: string }>('/api/v1/zones/profiles'),
+  zoneHistory: (limit: number) => request<{ items: ZoneActivity[]; limit: number; sport: string | null; historical_boundaries_known: false }>(`/api/v1/zones/history?limit=${limit}`),
+  zoneQuality: (start: string, end: string) => request<ZoneQuality>(`/api/v1/zones/quality?start_date=${start}&end_date=${end}`),
 }
 
 export function formatDate(value: string | null | undefined) {
