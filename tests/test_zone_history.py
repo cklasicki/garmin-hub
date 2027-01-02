@@ -16,10 +16,12 @@ from pathlib import Path
 
 try:
     import httpx
-    from garmin_hub.web_api import create_app
+    from garmin_hub.web_api import PRODUCTION_HOSTS, create_app
+    TEST_HOSTS = PRODUCTION_HOSTS | {"testserver"}  # test-only host, never in production
 except ImportError:  # web extra is optional for base installs
     httpx = None
     create_app = None
+    TEST_HOSTS = frozenset()
 
 from garmin_hub.activity_store import ActivityStore
 from garmin_hub.cli import main
@@ -400,7 +402,7 @@ class ZoneApiTests(unittest.TestCase):
         start = datetime(2026, 1, 5, 8, tzinfo=timezone.utc)
         add_fit(store, "102", start=start, timer=100,
                 records=[(start + timedelta(seconds=s), 130) for s in range(0, 101, 5)])
-        self.app = create_app(self.data_dir)
+        self.app = create_app(self.data_dir, allowed_hosts=TEST_HOSTS)
 
     def get(self, path, headers=None):
         async def request():
