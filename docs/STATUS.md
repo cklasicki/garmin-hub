@@ -10,6 +10,7 @@
 | POC-06 | Kod gotowy | Cache JWT 600, blokada procesu, wygaśnięcie z exp, odnowienie 5 minut przed wygaśnięciem i pojedynczy replay dla 401. |
 | POC-07 | Kod gotowy | Timeout, minimum 250 ms między startami zapytań, backoff, jitter, Retry-After, maks. 3 próby. |
 | POC-08 | Kod gotowy | Klucz poza repozytorium, prywatny cache i rotowane logi bez ścieżek z ID lub danych odpowiedzi. |
+| WEB-037 | Kod gotowy | Host/Origin z portem, brak testserver w produkcji, nagłówki i CSP, Swagger wyłączony domyślnie, testy sekretów i eksportu, higiena repozytorium, audyt zależności w CI, sekcja retencji w README (#44). |
 
 Weryfikacja nowej wersji live: uruchomić dwukrotnie auth test (drugie powinno użyć
 cache), następnie probe. Retry i 401 sprawdzono na symulacjach, nie wymuszamy

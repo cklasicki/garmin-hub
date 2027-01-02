@@ -59,7 +59,9 @@ dni ani pomiarów.
 
 ## Lokalny dashboard v0.3
 
-FastAPI wystawia `/api/v1` i dokumentację OpenAPI pod `/api/docs`. Endpointy
+FastAPI wystawia `/api/v1`. Dokumentacja OpenAPI pod `/api/docs` jest wyłączona domyślnie
+(`serve --dev-api-docs`); `GET /api/v1/settings` zwraca `api_docs_path: null`, gdy jest wyłączona.
+Odpowiedzi API mają `Cache-Control: no-store` i nie mają nagłówków CORS. Endpointy
 odczytowe używają wyłącznie lokalnego SQLite; dashboard nie pyta Garmin API
 przy otwarciu widoku. Synchronizację rozpoczyna wyłącznie `POST /api/v1/sync`.
 

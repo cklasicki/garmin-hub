@@ -82,6 +82,8 @@ def _validate_backup(source: Path) -> None:
             _verify_connection(db)
     except (OSError, sqlite3.Error):
         raise PrivateFileError("Nie można zweryfikować prywatnej kopii bazy.") from None
+
+
 def restore_database(store: ActivityStore, source: Path) -> dict:
     """Restore a verified v4 backup, keeping an automatic pre-restore backup."""
     store.prepare()
