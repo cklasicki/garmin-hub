@@ -154,7 +154,7 @@ function TodayPage() {
     grid: { top: 12, left: 48, right: 16, bottom: 24 },
     xAxis: { ...categoryAxis(dates, { formatter: (value: string) => value.slice(5) }), boundaryGap: false, axisLine: axisLine() },
     yAxis: valueAxis('obciążenie'),
-    series: [{ name: 'Obciążenie Garmin', type: 'line', smooth: false, connectNulls: false, symbolSize: 5, showSymbol: false,
+    series: [{ name: 'Obciążenie Garmin', type: 'line', smooth: false, connectNulls: false, symbolSize: 6, showSymbol: true,
       lineStyle: { width: 2, color: color(METRIC_COLOR.load) }, itemStyle: { color: color(METRIC_COLOR.load) },
       data: trend?.history.map((item) => item.training_load.known_sum) ?? [] }],
   }), [trend, dates])
@@ -270,7 +270,7 @@ function LoadPage() {
       xAxis: categoryAxis(days.map((day) => day.date)),
       yAxis: valueAxis('iloraz'),
       series: [{
-        name: 'Iloraz 7:28 (wszystkie)', type: 'line', connectNulls: false, showSymbol: false,
+        name: 'Iloraz 7:28 (wszystkie)', type: 'line', connectNulls: false, symbolSize: 6, showSymbol: true,
         lineStyle: { width: 2, color: color(METRIC_COLOR.ratio) }, itemStyle: { color: color(METRIC_COLOR.ratio) },
         data: days.map((day) => day.groups.all.ratio),
       }],
