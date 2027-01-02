@@ -685,6 +685,33 @@ const signedSeconds = (value: number) => `${value > 0 ? '+' : ''}${number.format
 const signedPoints = (value: number) => `${value > 0 ? '+' : ''}${number.format(value)} p.p.`
 const snapshotFloors = (snapshot: ZoneSnapshot) => [snapshot.z1_floor, snapshot.z2_floor, snapshot.z3_floor, snapshot.z4_floor, snapshot.z5_floor]
 
+// Zone bands on one bpm axis, in the style of a range chart: one row per zone, a bar from floor to upper bound.
+// Only the configuration in force is available from the API; a second series needs a defined source.
+function ZoneConfigChart({ profile }: { profile: ZoneSnapshot }) {
+  const option = useMemo(() => {
+    const floors = snapshotFloors(profile)
+    const uppers: (number | null)[] = floors.map((_floor, index) => index < 4 ? floors[index + 1] - 1 : profile.max_hr)
+    const axisMin = Math.max(0, floors[0] - 10)
+    const axisMax = Math.max(profile.max_hr ?? 0, floors[4]) + 10
+    const labels = floors.map((floor, index) => uppers[index] == null ? `od ${number.format(floor)}` : `${number.format(floor)}–${number.format(uppers[index] ?? floor)}`)
+    return {
+      animationDuration: 300,
+      tooltip: { trigger: 'item', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' },
+        formatter: (raw: unknown) => `S${(raw as { dataIndex: number }).dataIndex + 1}: ${labels[(raw as { dataIndex: number }).dataIndex]} bpm` },
+      grid: { top: 8, left: 40, right: 78, bottom: 26 },
+      xAxis: { type: 'value', min: axisMin, max: axisMax, name: 'bpm', nameLocation: 'end', nameTextStyle: { color: '#89958c', fontSize: 10 }, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
+      yAxis: { type: 'category', inverse: true, data: ZONE_ROWS, axisLabel: { color: '#405347', fontSize: 11, fontWeight: 700 }, axisTick: { show: false }, axisLine: { show: false } },
+      series: [
+        { name: 'offset', type: 'bar', stack: 'obecne', silent: true, itemStyle: { color: 'transparent' }, data: floors.map((floor) => floor - axisMin) },
+        { name: 'Obecne', type: 'bar', stack: 'obecne', barMaxWidth: 16, itemStyle: { color: '#2f6b4a', borderRadius: 6 },
+          label: { show: true, position: 'right', color: '#405347', fontSize: 11, formatter: (raw: unknown) => labels[(raw as { dataIndex: number }).dataIndex] },
+          data: floors.map((floor, index) => (uppers[index] ?? axisMax) - floor + (uppers[index] == null ? 0 : 1)) },
+      ],
+    }
+  }, [profile])
+  return <EChartsReactCore echarts={echarts} option={option} style={{ height: 200 }} notMerge />
+}
+
 function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
   const [range] = useState(() => recentRange(30))
   const [data, setData] = useState<{ profiles: ZoneSnapshot[]; history: ZoneActivity[]; quality: ZoneQuality } | null>(null)
@@ -713,7 +740,7 @@ function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
         <p className="eyebrow">KONFIGURACJA</p><h2>Konfiguracja stref</h2>
         {data?.profiles.length ? data.profiles.map((profile) => <div className="zone-block" key={profile.sport}>
           <div className="zone-block-head"><strong>{ZONE_SPORT_LABEL[profile.sport] ?? profile.sport}</strong><span className="muted small">pobrano {formatDate(profile.captured_utc)} · obserwacje: {profile.observations}</span></div>
-          <div className="zone-values">{snapshotFloors(profile).map((floor, index) => <span key={index}><b>Z{index + 1} od</b> {number.format(floor)} bpm</span>)}</div>
+          <ZoneConfigChart profile={profile} />
           <p className="zone-reason">{profile.boundary_basis === 'observed_between_syncs' ? 'Zaobserwowano w kilku synchronizacjach; okres obowiązywania nadal nieudowodniony.' : 'Zaobserwowano w jednej synchronizacji.'}</p>
         </div>) : <EmptyState title={loading ? 'Wczytuję strefy…' : 'Brak konfiguracji stref'} text={loading ? ' ' : 'Uruchom synchronizację, aby pobrać granice stref z Garmin.'} />}
         <p className="zone-warning"><b>Granice historyczne nieudowodnione.</b> Garmin zwraca tylko bieżącą konfigurację. Data pobrania nie oznacza, od kiedy konfiguracja obowiązywała.</p>
@@ -732,8 +759,8 @@ function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
         <ZoneBandsChart items={history} />
         {history.length ? <div className="table-scroll"><table><thead><tr><th>Data</th><th>Aktywność</th><th>Konfiguracja</th><th>Pokrycie FIT</th><th>Flagi jakości</th></tr></thead><tbody>
           {history.map((item) => <tr key={item.activity_id}>
-            <td>{formatDate(item.local_date)}</td>
-            <td>{categoryName(item.category)}<span className="muted small zone-reason"> sport strefowy: {ZONE_SPORT_LABEL[item.zone_sport] ?? item.zone_sport}</span></td>
+            <td><Link to={`/activities/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)}</Link></td>
+            <td><Link to={`/activities/${encodeURIComponent(item.activity_id)}`}>{categoryName(item.category)}</Link><span className="muted small zone-reason"> sport strefowy: {ZONE_SPORT_LABEL[item.zone_sport] ?? item.zone_sport}</span></td>
             <td>{item.zone_reference.status === 'observed_snapshot' ? ZONE_REFERENCE_LABEL.observed_snapshot : 'brak obowiązującej konfiguracji'}<span className="muted small zone-reason">{zoneReasonText(item.zone_reference.reason)}</span></td>
             <td>{item.fit_estimate.coverage_pct == null ? '—' : `${number.format(item.fit_estimate.coverage_pct)} %`}<span className="muted small zone-reason">{item.fit_estimate.coverage_pct == null ? zoneReasonText(item.fit_estimate.reason) : ''}</span></td>
             <td>{item.quality_flags.length ? item.quality_flags.map((code) => ZONE_FLAG_LABEL[code] ?? code).join(', ') : 'brak'}</td>
@@ -758,6 +785,7 @@ function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
   </section>
 }
 
+const ZONE_ROWS = ['S1', 'S2', 'S3', 'S4', 'S5']
 const ZONE_COLORS = ['#dbe9df', '#a9cdb5', '#74a98a', '#44795b', '#24513a']
 
 // Bpm range of zone `index` (0-based) from the configuration in force; null when no configuration applies.
