@@ -437,6 +437,43 @@ def create_app(data_dir: Path | None = None, frontend_dir: Path | None = None) -
         except ValueError:
             raise HTTPException(status_code=422, detail="Niepoprawny identyfikator aktywności.") from None
 
+    @app.get("/api/v1/zones/profiles", tags=["zones"])
+    def zone_profiles(sport: str | None = Query(default=None, pattern="^[A-Za-z_]{1,32}$")) -> dict:
+        return {"items": services.zone_profiles(sport), "historical_boundaries_known": False,
+                "valid_period": "not_proven"}
+
+    @app.get("/api/v1/zones/history", tags=["zones"])
+    def zone_history(limit: int = Query(default=20, ge=1, le=200),
+                     sport: str | None = Query(default=None, pattern="^[A-Za-z_]{1,32}$")) -> dict:
+        return {"items": services.zone_history(limit, sport), "limit": limit,
+                "sport": sport.upper() if sport else None,
+                "historical_boundaries_known": False, "valid_period": "not_proven"}
+
+    @app.get("/api/v1/zones/compare", tags=["zones"])
+    def zone_compare(activity_id: str = Query(min_length=1, max_length=64),
+                     sport: str = Query(pattern="^[A-Za-z_]{1,32}$")) -> dict:
+        try:
+            rest_vs_fit = services.compare_zone_sources(activity_id, sport)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="Aktywność nie istnieje w lokalnej bazie.") from None
+        try:
+            what_if = services.compare_activity_zones(activity_id, sport)
+        except PrivateFileError as error:
+            what_if = {"status": "unavailable", "detail": str(error)}
+        return {"activity_id": activity_id, "sport": sport.upper(),
+                "what_if_current_snapshot": what_if, "rest_vs_fit": rest_vs_fit}
+
+    @app.get("/api/v1/zones/quality", tags=["zones"])
+    def zone_quality(start_date: date | None = None, end_date: date | None = None) -> dict:
+        end = end_date or today_local()
+        start = start_date or end - timedelta(days=29)
+        if start > end:
+            raise HTTPException(status_code=422, detail="Data początkowa musi poprzedzać końcową.")
+        try:
+            return services.zone_quality(start, end)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Zakres raportu jakości nie może przekraczać 366 dni.") from None
+
     @app.get("/api/v1/sync", tags=["sync"])
     def sync_status() -> dict:
         return orchestrator.status()

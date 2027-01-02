@@ -60,8 +60,9 @@ class ZoneTests(unittest.TestCase):
         sync_zones(Client([profile(), profile("DEFAULT")]), self.store, captured=BASE)
         sync_zones(Client([profile(floors=[101,121,141,161,181])]), self.store,
                    captured=BASE+timedelta(days=1))
-        current, = zone_profiles(self.store)
-        self.assertEqual(current["z1_floor"], 101)
+        current = {row["sport"]: row for row in zone_profiles(self.store)}
+        self.assertEqual(current["RUNNING"]["z1_floor"], 101)
+        self.assertEqual(current["DEFAULT"]["z1_floor"], 100)
         with self.store.locked(), connection(self.store) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM hr_zone_snapshots").fetchone()[0], 3)
 

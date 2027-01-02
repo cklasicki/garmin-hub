@@ -106,12 +106,54 @@ przy otwarciu widoku. Synchronizację rozpoczyna wyłącznie `POST /api/v1/sync`
   automatyczne wymaga zgodności sportu i daty w tolerancji jednego dnia; wynik
   niejednoznaczny wymaga ręcznego wskazania przez `/api/v1/matches/{workout_id}`.
   Ręczne powiązanie można usunąć przez DELETE.
+- `GET /api/v1/zones/profiles?sport=` zwraca ostatnią zaobserwowaną konfigurację
+  stref dla każdego sportu (WEB-026): granice `z1_floor`–`z5_floor`, `captured_utc`
+  (pierwsza synchronizacja tej konfiguracji), `first_seen_utc`, `last_seen_utc`,
+  `observations`, `boundary_basis`, `valid_from` i `valid_to` (zawsze `null`).
+- `GET /api/v1/zones/history?limit=1..200&sport=` zwraca najnowsze aktywności z
+  czasami stref Garmin (`garmin_reported`), `zone_reference` (konfiguracja
+  obowiązująca w chwili startu), `fit_estimate` z `coverage_pct`, `rest_vs_fit`
+  z `difference_s`, `difference_pct_points` i `uncertainty` oraz `quality_flags`.
+- `GET /api/v1/zones/compare?activity_id=&sport=` zwraca dwa osobne widoki:
+  `what_if_current_snapshot` (jawne porównanie z bieżącą konfiguracją, źródło
+  `fit_estimate_using_current_snapshot`) oraz `rest_vs_fit` (konfiguracja
+  zaobserwowana w czasie aktywności). Nieznana aktywność daje 404.
+- `GET /api/v1/zones/quality?start_date=&end_date=` zlicza flagi jakości,
+  powody braku wartości i stany konfiguracji w zakresie dat (domyślnie 30 dni).
+
+Zasady kontraktu stref: brak wartości to `null` z polem `reason` (np.
+`before_first_zone_sync`, `no_zone_snapshot`, `change_window_between_syncs`,
+`after_last_zone_sync`, `zone_reference_unknown`, `no_fit_session`,
+`no_fit_samples`, `garmin_zone_values_missing`), nigdy `0`. Pole `source`
+wskazuje `garmin_rest_reported`, `fit_estimate_using_observed_snapshot` albo
+`fit_estimate_using_current_snapshot`. Flagi jakości (`zone_sum_exceeds_active_time`,
+`possible_milliseconds`, `negative_zone_time`, `zone_time_not_numeric`,
+`floor_out_of_range`, `floors_not_increasing`) opisują problem, ale nie zmieniają
+wartości. Tolerancja sumy stref wobec czasu aktywnego to max(5 s, 1 %).
+
+Ograniczenia historii stref:
+- Garmin zwraca tylko bieżącą konfigurację, więc historyczne granice są znane
+  wyłącznie jako obserwacje między własnymi synchronizacjami. Pole
+  `boundary_basis` przyjmuje `unproven` albo `observed_between_syncs`; wartość
+  `proven` nie jest używana. `valid_from` i `valid_to` są zawsze `null`.
+- Data `captured_utc` oznacza, kiedy konfiguracja została zobaczona, nie od kiedy
+  obowiązywała.
+- Aktywność przed pierwszą synchronizacją dostaje `none`; aktywność w oknie
+  zmiany między synchronizacjami albo po ostatniej synchronizacji dostaje
+  `unknown`. Bieżąca konfiguracja nie jest przypisywana wstecz.
+- Mapowanie kategorii na sport strefowy (bieg → `RUNNING`, spacer → `WALKING`,
+  pozostałe → `DEFAULT`) jest przybliżeniem; Garmin go nie publikuje.
+- Szacunek FIT używa progu 10 s przerwy między próbkami, jak w istniejącym kodzie.
+  `coverage_pct` poniżej 100 podnosi niepewność wyniku.
+- Czasy stref Garmin są raportowane przez Garmin; ich algorytmu nie weryfikujemy.
+  Założenie, że są w sekundach, czeka na porównanie na żywych danych.
+
 - `GET/PUT/DELETE /api/v1/activities/{id}/feedback` przechowuje RPE,
   samopoczucie, zmęczenie, ból i notatkę pod lokalnym ID aktywności. Dzięki temu
   aktywności z jednego dnia zachowują oddzielne wpisy.
 
 Profil, cele, plany, periodyzacja, treningi, dopasowania i feedback są w
-SQLite (schemat v5), więc pozostają po restarcie i kopii zapasowej. Widoki nie
+SQLite (schemat v6), więc pozostają po restarcie i kopii zapasowej. Widoki nie
 wykonują automatycznej synchronizacji Garmin.
 
 Wersja lokalna akceptuje hosty loopback i odrzuca modyfikujące żądania z obcego

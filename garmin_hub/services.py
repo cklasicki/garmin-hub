@@ -22,11 +22,13 @@ from .recovery import sync_recovery
 from .recovery_dashboard import recovery_dashboard
 from .sync import sync_activities
 from .training_analytics import (
+    compare_rest_vs_fit,
     compare_zones,
     historical_zones,
     sync_zones,
     weekly_report,
     zone_profiles,
+    zone_quality,
 )
 from .training_planning import (
     active_goal, archive_goal, calendar_data, clear_active_goal, clear_manual_match,
@@ -74,16 +76,24 @@ class HubServices:
     def fit_laps(self, activity_id: str) -> dict:
         return fit_laps(self.store, activity_id)
 
-    def zone_profiles(self) -> list[dict]:
-        return zone_profiles(self.store)
+    def zone_profiles(self, sport: str | None = None) -> list[dict]:
+        return zone_profiles(self.store, sport)
 
-    def zone_history(self, limit: int = 10) -> list[dict]:
+    def zone_history(self, limit: int = 10, sport: str | None = None) -> list[dict]:
         if not 1 <= limit <= 1000:
             raise ValueError("limit_out_of_range")
-        return historical_zones(self.store, limit)
+        return historical_zones(self.store, limit, sport)
 
     def compare_activity_zones(self, activity_id: str, sport: str) -> dict:
         return compare_zones(self.store, activity_id, sport)
+
+    def compare_zone_sources(self, activity_id: str, sport: str) -> dict:
+        return compare_rest_vs_fit(self.store, activity_id, sport)
+
+    def zone_quality(self, start: date, end: date) -> dict:
+        if start > end or (end - start).days > 366:
+            raise ValueError("invalid_range")
+        return zone_quality(self.store, start, end)
 
     def sync_heart_rate_zones(self, client) -> dict:
         return sync_zones(client, self.store)

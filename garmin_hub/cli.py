@@ -9,7 +9,7 @@ import sys
 import sqlite3
 import tempfile
 from pathlib import Path
-from datetime import date
+from datetime import date, timedelta
 
 from . import __version__
 from .api import ApiError, Client
@@ -23,6 +23,7 @@ from .private_files import PrivateFileError
 from .safe_logging import operational_logger
 from .token_cache import TokenCache
 from .services import HubServices
+from .training_analytics import today_local
 from .sync import MAX_ACTIVITY_SYNC_DAYS
 
 
@@ -136,9 +137,15 @@ def main(argv: list[str] | None = None) -> int:
     zones.add_argument("--data-dir", type=Path, default=default_data_dir())
     zcmd = zones.add_subparsers(dest="zone_command", required=True)
     zcmd.add_parser("sync", help="Pobierz aktualne granice Garmin (jedno zapytanie API)")
-    zcmd.add_parser("list", help="Pokaż ostatnią zapisaną konfigurację")
+    zlist = zcmd.add_parser("list", help="Pokaż ostatnią zapisaną konfigurację")
+    zlist.add_argument("--sport", help="Filtr sportu, np. RUNNING")
     zhist = zcmd.add_parser("history", help="Historyczne czasy Garmin wg aktywności")
     zhist.add_argument("--limit", type=int, default=10)
+    zhist.add_argument("--sport", help="Filtr sportu strefowego, np. RUNNING")
+    zhist.add_argument("--json", action="store_true", help="Pełny wynik JSON zamiast krótkiego zestawienia")
+    zquality = zcmd.add_parser("quality", help="Raport jakości stref (tylko odczyt, bez zapisu do bazy)")
+    zquality.add_argument("--start", type=date.fromisoformat, help="Data początkowa YYYY-MM-DD")
+    zquality.add_argument("--end", type=date.fromisoformat, help="Data końcowa YYYY-MM-DD")
     zcompare = zcmd.add_parser("compare", help="Jawne porównanie FIT wg aktualnego snapshotu, nie historia")
     zcompare.add_argument("--id", required=True)
     zcompare.add_argument("--sport", required=True, help="Sport z zones list")
@@ -229,11 +236,26 @@ def main(argv: list[str] | None = None) -> int:
             store = ActivityStore(args.data_dir)
             services = HubServices(store)
             if args.zone_command == "list":
-                result = services.zone_profiles()
+                result = services.zone_profiles(args.sport)
             elif args.zone_command == "history":
                 if not 1 <= args.limit <= 1000:
                     parser.error("--limit musi należeć do zakresu 1–1000")
-                result = services.zone_history(args.limit)
+                result = services.zone_history(args.limit, args.sport)
+                if not args.json:
+                    for item in result:
+                        fit = item["fit_estimate"]
+                        print(f"{item['local_date'] or '—'}  {item['category']}  sport={item['zone_sport']}  "
+                              f"konfiguracja={item['zone_reference']['status']}  "
+                              f"pokrycie={'—' if fit['coverage_pct'] is None else str(fit['coverage_pct']) + '%'}  "
+                              f"flagi={','.join(item['quality_flags']) or 'brak'}")
+                    return 0
+            elif args.zone_command == "quality":
+                today = today_local()
+                end = args.end or today
+                start = args.start or end - timedelta(days=29)
+                if start > end:
+                    parser.error("--start musi być wcześniejsza niż --end")
+                result = services.zone_quality(start, end)
             else:
                 result = services.compare_activity_zones(args.id, args.sport)
             print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))

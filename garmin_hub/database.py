@@ -15,9 +15,10 @@ from .fit_schema import MIGRATION_2
 from .analytics_schema import MIGRATION_3
 from .recovery_schema import MIGRATION_4
 from .training_schema import MIGRATION_5
+from .zone_schema import MIGRATION_6
 
 DB_NAME = "training.sqlite3"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # Source fields are the observed REST summary contract. Unit assumptions
 # (Garmin distance in metres, durations in seconds) await live comparison.
@@ -92,6 +93,9 @@ def connection(store: ActivityStore, *, create: bool = True):
         if version == 4:
             db.executescript(MIGRATION_5)
             version = 5
+        if version == 5:
+            db.executescript(MIGRATION_6)
+            version = 6
         if version != SCHEMA_VERSION:
             raise PrivateFileError("Nieobsługiwana wersja schematu SQLite; baza nie została zmieniona.")
         yield db
