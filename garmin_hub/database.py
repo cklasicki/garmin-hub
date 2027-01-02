@@ -16,9 +16,10 @@ from .analytics_schema import MIGRATION_3
 from .recovery_schema import MIGRATION_4
 from .training_schema import MIGRATION_5
 from .zone_schema import MIGRATION_6
+from .training_summary_schema import MIGRATION_7, refresh_training_summary
 
 DB_NAME = "training.sqlite3"
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # Source fields are the observed REST summary contract. Unit assumptions
 # (Garmin distance in metres, durations in seconds) await live comparison.
@@ -96,6 +97,9 @@ def connection(store: ActivityStore, *, create: bool = True):
         if version == 5:
             db.executescript(MIGRATION_6)
             version = 6
+        if version == 6:
+            db.executescript(MIGRATION_7)
+            version = 7
         if version != SCHEMA_VERSION:
             raise PrivateFileError("Nieobsługiwana wersja schematu SQLite; baza nie została zmieniona.")
         yield db
@@ -191,6 +195,7 @@ def import_locked(store: ActivityStore, snapshot: dict | None = None) -> dict:
             db.execute("DELETE FROM fit_imports WHERE activity_id=? AND cache_sha IS NOT ?", (aid, row[-1]))
             imported += 1
         invalid += len(set(latest) - seen)
+        refresh_training_summary(db)
         evidence = snapshot.get("report", {})
         for key in ("start_date", "end_date", "status", "generated_utc"):
             value = evidence.get(key)

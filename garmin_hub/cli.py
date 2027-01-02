@@ -178,10 +178,15 @@ def main(argv: list[str] | None = None) -> int:
     export = commands.add_parser("export", help="Prywatny eksport danych do ręcznego udostępnienia")
     export.add_argument("--data-dir", type=Path, default=default_data_dir())
     ex = export.add_subparsers(dest="export_command", required=True)
-    chatgpt = ex.add_parser("chatgpt", help="Utwórz lokalny training-context.json (bez sieci)")
+    chatgpt = ex.add_parser("chatgpt", help="Utwórz lokalny training-context-v2.json (bez sieci)")
     chatgpt.add_argument("--days", type=positive_days, default=30)
     chatgpt.add_argument("--end-date", type=date.fromisoformat)
-    ex.add_parser("validate", help="Sprawdź zapisany plik względem schematu")
+    chatgpt.add_argument("--context-version", type=int, choices=(1, 2), default=2,
+                         help="2 (domyślnie) lub 1 (poprzedni kontrakt training-context.json)")
+    chatgpt.add_argument("--max-chars", type=int, default=None,
+                         help="Budżet rozmiaru pliku v2 w znakach (domyślnie 60000, tylko v2)")
+    validate_cmd = ex.add_parser("validate", help="Sprawdź zapisany plik względem schematu")
+    validate_cmd.add_argument("--context-version", type=int, choices=(1, 2), default=2)
     args = parser.parse_args(argv)
     logger = None
     try:
@@ -200,7 +205,19 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "export":
             services = HubServices(ActivityStore(args.data_dir))
-            result = services.training_context(args.days, args.end_date) if args.export_command == "chatgpt" else services.validate_training_context()
+            if args.export_command == "chatgpt":
+                if args.context_version == 1:
+                    if args.max_chars is not None:
+                        parser.error("--max-chars dotyczy tylko --context-version 2")
+                    result = services.training_context(args.days, args.end_date)
+                elif args.max_chars is None:
+                    result = services.training_context_v2(args.days, args.end_date)
+                else:
+                    result = services.training_context_v2(args.days, args.end_date, max_chars=args.max_chars)
+            elif args.context_version == 1:
+                result = services.validate_training_context()
+            else:
+                result = services.validate_training_context_v2()
             print(json.dumps(result,ensure_ascii=False,indent=2))
             return 0
         if args.command == "recovery" and args.recovery_command != "sync":

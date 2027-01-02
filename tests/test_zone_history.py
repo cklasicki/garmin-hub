@@ -203,9 +203,10 @@ class ZoneHistoryTests(unittest.TestCase):
             db.execute("ALTER TABLE hr_zone_snapshots DROP COLUMN first_seen_utc")
             db.execute("INSERT INTO hr_zone_snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                        (T0.isoformat(), "RUNNING", "LTHR", 190, 50, 170, *FLOORS_A))
+            db.execute("DROP TABLE training_summary")
             db.execute("PRAGMA user_version=5")
         with self.store.locked(), connection(self.store) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 7)
             row = dict(db.execute("SELECT * FROM hr_zone_snapshots").fetchone())
         self.assertEqual(row["first_seen_utc"], T0.isoformat())
         self.assertEqual(row["last_seen_utc"], T0.isoformat())

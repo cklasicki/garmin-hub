@@ -1,4 +1,57 @@
-# Training context JSON – kontrakt v1
+# Training context JSON – kontrakty v1 i v2
+
+Kontrakt v2 (`schema_version` 2, plik `exports/training-context-v2.json`) jest domyślny w CLI.
+Kontrakt v1 (`--context-version 1`, plik `exports/training-context.json`) nie zmienił się;
+test porównuje go z syntetycznym plikiem `tests/fixtures/ai_export_v1_expected.json`.
+Poniżej sekcja v2; sekcja v1 opisuje pozostałe pola wspólne.
+
+## Kontrakt v2 – skrót
+
+| Sekcja | Treść |
+|---|---|
+| period / budget | Zakres (1–30 dni) oraz `coverage.budget`: limit znaków i liczba przyciętych elementów |
+| source_freshness | `activities` (ostatni sync), `wellness`, `zones`: `as_of`, `age_days` względem końca okna, status fresh/stale/missing |
+| coverage | Jak w v1 (statusy syncu, okna regeneracji) plus budżet |
+| athlete | Cel: typ, data, dni do wydarzenia, docelowy czas (bez nazwy wydarzenia); profil: tylko liczby (sesje/tydzień, liczba dni) |
+| plans | Plany draft/active jako `p0001…` z typem celu i zakresami cykli (bez tytułów); `planned_weeks` tygodniowo od początku okna do końca okna + 28 dni (plany z przyszłości dozwolone) |
+| activities | Jak w v1 plus `feedback`: RPE, nastrój, zmęczenie, ból (bez notatek); `status` recorded/not_entered |
+| wellness_daily, weekly | Jak w v1 |
+| training_history | Miesięczne podsumowanie aktywności sprzed okna (`deterministic_v1`, patrz niżej) |
+| semantics | Jawne ograniczenia, w tym `free_text_included: false` i `stale_sources: export_fails` |
+
+**Pseudonimy:** `a0001…` i `p0001…` są unikalne tylko w obrębie jednego pliku. Nie ma klucza
+ani stałych ID między eksportami; referencja nie odpowiada ID Garmin ani ID planu.
+
+**Freshness (progi od końca okna):** `activities` 2 dni (od `last_sync_end_date`), `wellness` 2 dni
+(najnowsze pobranie), `zones` 30 dni (najnowszy snapshot stref). Źródło starsze niż próg powoduje
+**błąd eksportu** i brak pliku. Źródło bez danych oznaczone jest `missing` i nie blokuje eksportu;
+wartości nie są zastępowane zerami.
+
+**Podsumowanie historii (tabela `training_summary`, migracja 7):** po każdym imporcie
+(sync i `db import`) baza przelicza miesięczne wiersze z tabeli `activities`: liczba aktywności,
+kategorie, sumy znanych czasu/dystansu/training load wraz z licznikami braków. Nie wymaga modelu.
+Kolumna `method` pozwala później zapisać podsumowanie wygenerowane przez model obok
+`deterministic_v1`, bez zmiany schematu. Eksport używa tylko pełnych miesięcy sprzed początku
+okna, najwyżej 24 ostatnich (`HISTORY_MONTHS`); miesiąc na granicy okna nie jest dołączany.
+
+**Budżet rozmiaru:** domyślnie 60000 znaków (`--max-chars`, zakres 5000–200000). Przycinanie w stałej
+kolejności, aż plik się zmieści; każde usunięcie jest liczone w `coverage.budget.trimmed`:
+1. `laps_older` – laps aktywności starszych niż 7 dni przed końcem okna (najstarsze najpierw);
+2. `wellness_days` – źródła wellness dnia (najstarsze najpierw; dzień zostaje z `sources: []`);
+3. `laps_recent` – laps pozostałych aktywności (najstarsze najpierw);
+4. `planned_weeks` – tygodnie planu od najdalszej przyszłości;
+5. `history_months` – miesiące historii, najstarsze najpierw.
+Sesje, sumy aktywności, coverage, freshness i semantics nie są przycinane. Jeśli nadal nie mieści się
+w limicie, eksport kończy się błędem zamiast cichego obcięcia.
+
+**Wyłączone z v2:** GPS, współrzędne, nazwy aktywności i wydarzeń, tytuły planów, notatki (feedback
+i opisy), ID Garmin i konta, tokeny, klucze API, godziny, surowe próbki, preferencje i ograniczenia
+profilu (wolny tekst). Walidator `validate_context_v2` odrzuca nieznane klucze i złe typy.
+
+**Uprawnienia i retencja:** jak w WEB-037 (600 w katalogu 700, nadpisywany przy kolejnym eksporcie,
+bez HTTP i bez UI). Eksport v2 nie jest wywoływany przez synchronizację z panelu (nadal v1).
+
+## Kontrakt v1 – pola wspólne
 
 Plik prywatny, generowany offline z SQLite. Polecenie export validate
 sprawdza ścisły schemat (typy, dozwolone pola i słowniki, daty zakresu,

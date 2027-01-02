@@ -121,7 +121,7 @@ class FitProjectionTests(unittest.TestCase):
     def test_v1_migration_preserves_rows(self):
         import_cache(self.store)
         with self.store.locked(), connection(self.store) as db, db:
-            for name in ("training_feedback", "planned_workout_matches", "planned_workouts", "training_cycles",
+            for name in ("training_summary", "training_feedback", "planned_workout_matches", "planned_workouts", "training_cycles",
                          "training_plans", "training_goals", "athlete_profile", "wellness_daily",
                          "wellness_fetches", "activity_hr_zones", "hr_zone_snapshots", "fit_sessions",
                          "fit_laps", "fit_records", "fit_events", "fit_imports"):
@@ -131,7 +131,7 @@ class FitProjectionTests(unittest.TestCase):
             db.execute("PRAGMA user_version=1")
         import_cache(self.store)
         with self.store.locked(), connection(self.store) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 6)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 7)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM activities").fetchone()[0], 1)
 
 
