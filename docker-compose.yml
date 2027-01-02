@@ -1,0 +1,43 @@
+# Uruchomienie lokalnego panelu: docker compose up --build -d
+# Wymagane wcześniej utworzenie katalogów danych (zob. docs/DOCKER.md).
+# Port jest publikowany tylko na pętli zwrotnej hosta.
+name: garmin-training-data-hub
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend.Dockerfile
+      args:
+        UID: ${HUB_UID:-1000}
+        GID: ${HUB_GID:-1000}
+    image: garmin-hub-backend:local
+    restart: unless-stopped
+    volumes:
+      # Dane (SQLite, JSON/ZIP/FIT, eksporty) — odczyt i zapis.
+      - ${HOME}/.local/share/garmin-training-data-hub:/home/hub/.local/share/garmin-training-data-hub
+      # Konfiguracja z kluczem API — tylko odczyt, klucz nie trafia do obrazu.
+      - ${HOME}/.config/garmin-training-data-hub:/home/hub/.config/garmin-training-data-hub:ro
+      # Cache tokena i logi klienta.
+      - ${HOME}/.cache/garmin-training-data-hub:/home/hub/.cache/garmin-training-data-hub
+      - ${HOME}/.local/state/garmin-training-data-hub:/home/hub/.local/state/garmin-training-data-hub
+    networks:
+      - hub
+
+  frontend:
+    build:
+      context: ./frontend
+    image: garmin-hub-frontend:local
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # Domyślnie 8000. Zmień przez HUB_PORT, gdy port jest zajęty (np. przez ./garmin-hub serve).
+      - "127.0.0.1:${HUB_PORT:-8000}:8080"
+    networks:
+      - hub
+
+networks:
+  hub:
+    driver: bridge
