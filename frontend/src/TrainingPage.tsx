@@ -241,11 +241,11 @@ function TrainingPage() {
   }))
 
   return <>
-    <div className="page-heading"><div><p className="eyebrow">V0.3 · PLANOWANIE</p><h1>Plan treningowy</h1><p className="lede">Cele, periodyzacja, planowane sesje oraz rozliczenie z aktywnościami.</p></div></div>
+    <div className="page-heading"><div><p className="eyebrow">PLANOWANIE</p><h1>Plan treningowy</h1><p className="lede">Cele, periodyzacja, planowane sesje oraz rozliczenie z aktywnościami.</p></div></div>
     {error && <Card className="error-state"><span className="error-mark">!</span><div><strong>Wystąpił problem</strong><p>{error}</p></div></Card>}
     {message && <Card className="planning-message">{message}</Card>}
     {loading ? <Card><p className="muted">Wczytuję profil i plany…</p></Card> : <div className="planning-grid">
-      <Card className="planning-card profile-card"><div className="panel-heading"><div><p className="eyebrow">WEB-014</p><h2>Profil sportowca</h2></div><Badge tone="green">lokalnie</Badge></div>
+      <Card className="planning-card profile-card"><div className="panel-heading"><div><p className="eyebrow">PROFIL</p><h2>Profil sportowca</h2></div><Badge tone="green">lokalnie</Badge></div>
         <form className="planning-form" onSubmit={(event) => void saveProfile(event)}>
           <label>Dostępne dni tygodnia<div className="weekday-pills">{DAY_OPTIONS.map(([key, label]) => <label key={key}><input type="checkbox" checked={profile.available_days.includes(key)} onChange={(event) => setProfile({ ...profile, available_days: event.target.checked ? [...profile.available_days, key] : profile.available_days.filter((day) => day !== key) })} /><span>{label}</span></label>)}</div></label>
           <label>Sesje w tygodniu<input type="number" min="1" max="14" value={profile.sessions_per_week ?? ''} onChange={(event) => setProfile({ ...profile, sessions_per_week: event.target.value ? Number(event.target.value) : null })} /></label>
@@ -257,7 +257,7 @@ function TrainingPage() {
         </form>
       </Card>
 
-      <Card className="planning-card goals-card"><div className="panel-heading"><div><p className="eyebrow">WEB-015</p><h2>Cele sportowe</h2></div><Badge>{goals.filter((item) => item.status === 'active').length} aktywne</Badge></div>
+      <Card className="planning-card goals-card"><div className="panel-heading"><div><p className="eyebrow">CELE</p><h2>Cele sportowe</h2></div><Badge>{goals.filter((item) => item.status === 'active').length} aktywne</Badge></div>
         {goals.length ? <div className="goal-list">{goals.map((item) => <div className={`training-goal-row ${item.status === 'archived' ? 'archived' : ''}`} key={item.goal_id}>
           <div><strong>{item.event_name}</strong><small>{goalTypeName(item.goal_type)} · {formatDate(item.event_date)}{item.distance_m ? ` · ${(item.distance_m / 1000).toFixed(2)} km` : ''}{item.target_time_s ? ` · cel ${Math.floor(item.target_time_s / 3600) ? `${Math.floor(item.target_time_s / 3600)} h ` : ''}${Math.floor(item.target_time_s % 3600 / 60)} min` : ''}</small></div>
           <div className="training-goal-actions">{item.is_primary && <Badge tone="green">główny</Badge>}{item.status === 'active' && !item.is_primary && <Button variant="ghost" onClick={() => void makePrimary(item.goal_id!)}>Ustaw główny</Button>}{item.status === 'active' && <Button variant="ghost" onClick={() => editGoal(item)}>Edytuj</Button>}{item.status === 'active' && <Button variant="ghost" onClick={() => void archive(item.goal_id!)}>Archiwizuj</Button>}</div>
@@ -272,7 +272,7 @@ function TrainingPage() {
         </form>
       </Card>
 
-      <Card className="planning-card plan-card"><div className="panel-heading"><div><p className="eyebrow">WEB-016 · WEB-017</p><h2>Plan i periodyzacja</h2></div></div>
+      <Card className="planning-card plan-card"><div className="panel-heading"><div><p className="eyebrow">PLAN</p><h2>Plan i periodyzacja</h2></div></div>
         <label>Cel planu<select value={selectedGoalId} onChange={(event) => setSelectedGoalId(event.target.value)}><option value="">Wybierz cel</option>{goals.filter((item) => item.status === 'active').map((item) => <option key={item.goal_id} value={item.goal_id}>{item.event_name}</option>)}</select></label>
         <form className="inline-form" onSubmit={(event) => void addPlan(event)}><label>Nazwa planu<input required maxLength={100} value={planTitle} onChange={(event) => setPlanTitle(event.target.value)} placeholder="np. Przygotowanie startowe" /></label><Button type="submit" disabled={!selectedGoalId}>Utwórz plan</Button></form>
         {plans.length > 0 && <label>Plan<select value={selectedPlanId} onChange={(event) => setSelectedPlanId(event.target.value)}>{plans.map((item) => <option key={item.plan_id} value={item.plan_id}>{item.title} · {item.status}</option>)}</select></label>}
@@ -288,7 +288,7 @@ function TrainingPage() {
         </>}
       </Card>
 
-      <Card className="planning-card calendar-card"><div className="panel-heading"><div><p className="eyebrow">WEB-018</p><h2>Kalendarz treningowy</h2></div><div className="calendar-legend"><Badge tone="blue">plan</Badge><Badge tone="green">wykonanie</Badge></div></div>
+      <Card className="planning-card calendar-card"><div className="panel-heading"><div><p className="eyebrow">KALENDARZ</p><h2>Kalendarz treningowy</h2></div><div className="calendar-legend"><Badge tone="blue">plan</Badge><Badge tone="green">wykonanie</Badge></div></div>
         <p className="muted small">Kliknij dzień, żeby zaplanować sesję. Przeciągnij plan na inną datę. Wykonane aktywności pozostają bez zmian.</p>
         <div className="calendar-frame"><FullCalendar plugins={[dayGridPlugin, interactionPlugin]} initialView="dayGridMonth" locale={plLocale}
           headerToolbar={{ left: 'prev,next today', center: 'title', right: 'dayGridMonth,dayGridWeek' }} buttonText={{ today: 'Dziś', month: 'Miesiąc', week: 'Tydzień' }}
@@ -306,7 +306,7 @@ function TrainingPage() {
         </form>}
       </Card>
 
-      <Card className="planning-card match-card"><div className="panel-heading"><div><p className="eyebrow">WEB-019 · WEB-020</p><h2>Feedback i plan vs wykonanie</h2></div><Badge>{matches.length} planów</Badge></div>
+      <Card className="planning-card match-card"><div className="panel-heading"><div><p className="eyebrow">WYKONANIE</p><h2>Feedback i plan vs wykonanie</h2></div><Badge>{matches.length} planów</Badge></div>
         <p className="muted small">Feedback RPE, zmęczenie, ból i samopoczucie zapisujesz w szczegółach każdej aktywności.</p>
         {matches.length ? <div className="match-list">{matches.map((match) => {
           const event = events.find((item) => item.kind === 'planned' && item.workout_id === match.workout_id)
