@@ -15,6 +15,7 @@ from .ai_export import export_chatgpt, validate_saved
 from .context_schema_v2 import DEFAULT_MAX_CHARS
 from .context_v2 import export_context_v2, validate_saved_v2
 from .database import database_status, import_cache
+from .prompts import list_templates, render_saved
 from .fit_analytics import fit_laps, fit_status, fit_summary, import_fit
 from .load_analytics import load_report
 from .running_efficiency import efficiency_report
@@ -149,6 +150,12 @@ class HubServices:
 
     def validate_training_context_v2(self) -> dict:
         return validate_saved_v2(self.store)
+
+    def prompt_templates(self) -> list[dict]:
+        return list_templates()
+
+    def render_prompt(self, template_type: str, out: str | None = None) -> dict:
+        return render_saved(self.store, template_type, out)
 
     def dashboard(self, start: date, end: date) -> dict:
         return dashboard_data(self.store, start, end)
