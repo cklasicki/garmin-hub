@@ -8,6 +8,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api, formatDate } from './api'
 import type { AthleteProfile, CalendarEvent, GoalInput, PlannedWorkout, TrainingCycle, TrainingGoal, TrainingMatch, TrainingPlan } from './api'
 import { Badge, Button, Card } from './components/ui'
+import { color } from './theme'
 import './App.css'
 
 const DAY_OPTIONS = [
@@ -235,9 +236,9 @@ function TrainingPage() {
   const fullCalendarEvents = events.map((event) => ({
     id: event.id, title: `${event.kind === 'planned' ? 'Plan' : 'Wykonano'} · ${event.title}`,
     start: event.start, allDay: true, editable: event.kind === 'planned',
-    backgroundColor: event.kind === 'actual' ? '#cce0d0' : event.status === 'ambiguous' ? '#f4dfb8' : '#dbe7f0',
-    borderColor: event.kind === 'actual' ? '#83aa8a' : event.status === 'ambiguous' ? '#d2a15d' : '#8aa7bb',
-    textColor: '#304537', extendedProps: { kind: event.kind, activity_id: event.activity_id, workout_id: event.workout_id },
+    backgroundColor: event.kind === 'actual' ? color('actual-bg') : event.status === 'ambiguous' ? color('amber-tint') : color('info-tint'),
+    borderColor: event.kind === 'actual' ? color('actual-border') : event.status === 'ambiguous' ? color('amber-border') : color('info-border'),
+    textColor: color('text'), extendedProps: { kind: event.kind, activity_id: event.activity_id, workout_id: event.workout_id },
   }))
 
   return <>

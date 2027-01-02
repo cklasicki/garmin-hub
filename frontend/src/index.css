@@ -1,9 +1,42 @@
 @import "tailwindcss";
 
 :root {
+  /* Palette tokens. theme.ts reads them for chart options, so keep names in sync. */
+  --color-bg: #f6f7f5;
+  --color-surface: #ffffff;
+  --color-surface-hover: #f0f4ef;
+  --color-border: #e3e8e3;
+  --color-border-soft: #edf1ed;
+  --color-border-strong: #c9d0ca;
+  --color-text: #1c2a21;
+  --color-text-muted: #5b6a60;
+  --color-accent: #2f6b4a;
+  --color-accent-strong: #173c2a;
+  --color-accent-light: #8fb996;
+  --color-accent-soft: #eaf1e8;
+  --color-on-accent: #b7ee68;
+  --color-amber: #8a5f12;
+  --color-amber-border: #d2a15d;
+  --color-amber-tint: #f4dfb8;
+  --color-amber-soft: #fbf6ea;
+  --color-red: #9b4636;
+  --color-red-soft: #f6e5df;
+  --color-info: #3f6f8f;
+  --color-info-border: #8aa7bb;
+  --color-info-tint: #dbe7f0;
+  --color-info-soft: #eff6fc;
+  --color-chart-rose: #b8736a;
+  --color-actual-bg: #cce0d0;
+  --color-actual-border: #83aa8a;
+  --color-zone-1: #94a3b8;
+  --color-zone-2: #3b82f6;
+  --color-zone-3: #22c55e;
+  --color-zone-4: #f97316;
+  --color-zone-5: #ef4444;
+  --color-chart-violet: #8a79a8;
   font-family: 'Segoe UI', 'Aptos', sans-serif;
-  color: #17241f;
-  background: #f5f7f4;
+  color: var(--color-text);
+  background: var(--color-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

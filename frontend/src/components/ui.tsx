@@ -20,6 +20,6 @@ export function EmptyState({ title, text }: { title: string; text: string }) {
 export function PageHeader({ title, subtitle, action }: { title: string; subtitle: string; action?: ReactNode }) {
   return <div className="page-heading"><div><p className="eyebrow">GARMIN TRAINING DATA HUB</p><h1>{title}</h1><p className="lede">{subtitle}</p></div>{action}</div>
 }
-export function MetricCard({ label, value, note, icon, tone }: { label: string; value: string; note: string; icon: string; tone?: 'dark' }) {
-  return <Card className={`metric-card ${tone === 'dark' ? 'metric-primary' : ''}`}><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><span className="metric-note">{note}</span><span className="metric-icon" aria-hidden="true">{icon}</span></Card>
+export function MetricCard({ label, value, note, icon }: { label: string; value: string; note: string; icon: string }) {
+  return <Card className="metric-card"><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><span className="metric-note">{note}</span><span className="metric-icon" aria-hidden="true">{icon}</span></Card>
 }
