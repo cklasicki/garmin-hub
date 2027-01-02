@@ -240,8 +240,8 @@ td { padding: 10px; border-top: 1px solid #eef1ee; color: #5b6b5f; font-size: 10
 .zone-config-chart { display: grid; gap: 8px; margin-top: 10px; }
 .zone-config-legend { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #5b6a60; }
 .zone-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #2f6b4a; }
-.zone-config-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 120px; align-items: center; gap: 10px; }
-.zone-config-label { font-size: 12px; font-weight: 700; color: #405347; }
+.zone-config-row { display: grid; grid-template-columns: 170px minmax(0, 1fr) 120px; align-items: center; gap: 10px; }
+.zone-config-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #405347; white-space: nowrap; }
 .zone-config-track { position: relative; height: 14px; overflow: hidden; border-radius: 7px; background: #edf1ed; }
 .zone-config-track i { position: absolute; top: 0; bottom: 0; border-radius: 7px; background: #2f6b4a; }
 .zone-config-range { font-size: 12px; color: #405347; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

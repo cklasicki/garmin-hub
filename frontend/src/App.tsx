@@ -701,8 +701,8 @@ function ZoneConfigChart({ profile }: { profile: ZoneSnapshot }) {
       const to = uppers[index]
       const end = to == null ? axisMax : to + 1
       return <div className="zone-config-row" key={label}>
-        <span className="zone-config-label">{label}</span>
-        <div className="zone-config-track" aria-hidden="true"><i style={{ left: percent(from), width: `${((end - from) / span) * 100}%` }} /></div>
+        <span className="zone-config-label"><i className="zone-dot" style={{ background: ZONE_COLORS[index] }} />{label} – {ZONE_NAMES[index]}</span>
+        <div className="zone-config-track" aria-hidden="true"><i style={{ left: percent(from), width: `${((end - from) / span) * 100}%`, background: ZONE_COLORS[index] }} /></div>
         <span className="zone-config-range">{to == null ? `od ${number.format(from)}` : `${number.format(from)}–${number.format(to)}`} bpm</span>
       </div>
     })}
@@ -784,7 +784,9 @@ function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
 }
 
 const ZONE_ROWS = ['S1', 'S2', 'S3', 'S4', 'S5']
-const ZONE_COLORS = ['#dbe9df', '#a9cdb5', '#74a98a', '#44795b', '#24513a']
+// Zone colours and names as in the reference design (S1 grey, S2 blue, S3 green, S4 orange, S5 red).
+const ZONE_COLORS = ['#94a3b8', '#3b82f6', '#22c55e', '#f97316', '#ef4444']
+const ZONE_NAMES = ['rozgrzewkowa', 'spokojna', 'aerobowa', 'progowa', 'maksymalna']
 
 // Bpm range of zone `index` (0-based) from the configuration in force; null when no configuration applies.
 function zoneBounds(snapshot: ZoneSnapshot | null, index: number): string | null {
@@ -802,7 +804,7 @@ function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
   const reference = rows.find((item) => item.zone_reference.snapshot)?.zone_reference.snapshot ?? null
   return <div className="zone-bands">
     <p className="data-note"><b>Granice stref</b> {reference ? ZONE_SECONDS.map(([, label], index) => `${label.replace('Strefa ', 'Z')} ${zoneBounds(reference, index)}`).join(' · ') : 'nieznane: brak konfiguracji w czasie aktywności'}</p>
-    <div className="zone-time-legend">{ZONE_SECONDS.map(([, label], index) => <span key={label}><i style={{ background: ZONE_COLORS[index] }} />{label}</span>)}</div>
+    <div className="zone-time-legend">{ZONE_SECONDS.map(([, label], index) => <span key={label}><i style={{ background: ZONE_COLORS[index] }} />{label} – {ZONE_NAMES[index]}</span>)}</div>
     {rows.map((item) => {
       const minutes = minutesOf(item)
       const total = minutes.reduce((sum, value) => sum + value, 0)
