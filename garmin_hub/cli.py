@@ -20,6 +20,7 @@ from .database_backup import backup_database, restore_database
 from .config import ConfigError, configure, load_key
 from .probe import run_probe
 from .private_files import PrivateFileError
+from .prompts import PromptError, TEMPLATE_TYPES
 from .safe_logging import operational_logger
 from .token_cache import TokenCache
 from .services import HubServices
@@ -168,6 +169,14 @@ def main(argv: list[str] | None = None) -> int:
     decoupling = report_commands.add_parser("decoupling", help="Dekuplaż tlenowy: spadek efektywności w drugiej połowie sesji")
     decoupling.add_argument("--weeks", type=int, default=12)
     decoupling.add_argument("--end-date", type=date.fromisoformat)
+    prompt = commands.add_parser("prompt", help="Szablony promptów: tylko render lokalny, bez wysyłki do modelu")
+    prompt_commands = prompt.add_subparsers(dest="prompt_command", required=True)
+    prompt_list = prompt_commands.add_parser("list", help="Wyświetl typy, wersje i hash szablonów")
+    prompt_list.add_argument("--data-dir", type=Path, default=default_data_dir())
+    prompt_render = prompt_commands.add_parser("render", help="Zrenderuj prompt z zapisanego eksportu v2 do prywatnego pliku")
+    prompt_render.add_argument("--type", required=True, choices=TEMPLATE_TYPES)
+    prompt_render.add_argument("--out", default=None, help="Plik wyjściowy (domyślnie w katalogu danych, 600 w 700)")
+    prompt_render.add_argument("--data-dir", type=Path, default=default_data_dir())
     recovery = commands.add_parser("recovery", help="Dane regeneracyjne Garmin")
     recovery.add_argument("--data-dir", type=Path, default=default_data_dir())
     rcmd = recovery.add_subparsers(dest="recovery_command", required=True)
@@ -202,6 +211,14 @@ def main(argv: list[str] | None = None) -> int:
             if not (app.state.services.store.root / "training.sqlite3").exists():
                 print("Uwaga: brak lokalnej bazy. Uruchom `./garmin-hub db import` w drugim terminalu.", file=sys.stderr)
             uvicorn.run(app, host=args.host, port=args.port, log_level="info", access_log=False)
+            return 0
+        if args.command == "prompt":
+            services = HubServices(ActivityStore(args.data_dir))
+            if args.prompt_command == "list":
+                result = services.prompt_templates()
+            else:
+                result = services.render_prompt(args.type, args.out)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         if args.command == "export":
             services = HubServices(ActivityStore(args.data_dir))
@@ -407,6 +424,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2 if any(s in ("error", "unexpected_format") for s in statuses) else 0
     except (ConfigError, PrivateFileError) as exc:
         print(f"BŁĄD KONFIGURACJI: {exc}", file=sys.stderr)
+        return 1
+    except PromptError as exc:
+        print(f"BŁĄD PROMPTU: {exc}", file=sys.stderr)
         return 1
     except ApiError as exc:
         print(f"BŁĄD API: {exc}", file=sys.stderr)

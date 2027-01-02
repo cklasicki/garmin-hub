@@ -84,6 +84,16 @@ class RepositoryHygieneTests(unittest.TestCase):
                 problems[name] = sorted(set(found))
         self.assertEqual(problems, {})
 
+    def test_prompt_fixtures_are_synthetic_only(self):
+        fixtures = [name for name in self.files if name.startswith("tests/fixtures/prompts/")]
+        self.assertTrue(fixtures, "prompt fixtures must be tracked")
+        for name in fixtures:
+            text = (REPO / name).read_text(encoding="utf-8")
+            dates = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", text)
+            self.assertTrue(all(d.startswith(("2000-", "1999-12-")) for d in dates), name)
+            self.assertIsNone(re.search(r"\b\d{7,}\b", text), name)
+            self.assertIsNone(re.search(r"(?i)latitude|longitude|polyline|activityid", text), name)
+
     def test_scanner_detects_planted_synthetic_examples(self):
         self.assertTrue(content_findings("x", "GARMIN_API_KEY=abc123realish"))
         self.assertTrue(content_findings("x", "token = eyJSYNTHETIC1.eyJSYNTHETIC2.SYNTHETICSIG"))

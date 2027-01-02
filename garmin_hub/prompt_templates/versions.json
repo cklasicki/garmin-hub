@@ -1,0 +1,22 @@
+{
+  "workout": {
+    "version": 1,
+    "sha256": "b6da94c4a31659bc684cd182080ae981ad7f0fb44b9edfb2c11d316f5bd81308"
+  },
+  "review": {
+    "version": 1,
+    "sha256": "2bebd073cf308f7186590f74e3cd017e9e1598fb6a9771f004bdb6c8843b4fca"
+  },
+  "plan": {
+    "version": 1,
+    "sha256": "e59e644390733dd3ded2a4f9621805155a2d6f21f1fa2419827ccad97a388175"
+  },
+  "progress": {
+    "version": 1,
+    "sha256": "2a5bf94612b48abed01df17142b5bf3f2d1d9eb90447ab15824736db57ad2cfc"
+  },
+  "adapt": {
+    "version": 1,
+    "sha256": "d46f4fd64b10b0b086a7aa247a1af0981c7f4a861130fa5932403dc645f1be17"
+  }
+}

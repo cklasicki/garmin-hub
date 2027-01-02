@@ -1,0 +1,334 @@
+{
+  "schema_version": 2,
+  "hub_version": "0.2.0",
+  "period": {
+    "from": "2000-01-01",
+    "through": "2000-01-02",
+    "days": 2
+  },
+  "source_freshness": [
+    {
+      "source": "activities",
+      "as_of": "2000-01-02",
+      "age_days": 0,
+      "max_age_days": 2,
+      "status": "fresh"
+    },
+    {
+      "source": "wellness",
+      "as_of": "2000-01-02",
+      "age_days": 0,
+      "max_age_days": 2,
+      "status": "fresh"
+    },
+    {
+      "source": "zones",
+      "as_of": null,
+      "age_days": null,
+      "max_age_days": 30,
+      "status": "missing"
+    }
+  ],
+  "coverage": {
+    "budget": {
+      "max_chars": 60000,
+      "trimmed": {
+        "laps_older": 0,
+        "wellness_days": 0,
+        "laps_recent": 0,
+        "planned_weeks": 0,
+        "history_months": 0
+      }
+    },
+    "last_sync_start": "1999-12-31",
+    "last_sync_end": "2000-01-02",
+    "last_sync_status": "complete",
+    "last_import_status": "complete",
+    "activities_without_date": 0,
+    "last_recovery_run_date_utc": "2000-01-02",
+    "last_recovery_run_chunks": []
+  },
+  "athlete": {
+    "goal": {
+      "status": "configured",
+      "goal_type": "half_marathon",
+      "event_date": "2000-03-01",
+      "days_to_event": 60,
+      "target_time_s": 6000
+    },
+    "profile": {
+      "configured": true,
+      "sessions_per_week": null,
+      "available_days_count": 5
+    }
+  },
+  "plans": {
+    "items": [
+      {
+        "ref": "p0001",
+        "status": "active",
+        "goal_type": "half_marathon",
+        "cycles": [
+          {
+            "cycle_type": "meso",
+            "start_date": "2000-01-01",
+            "end_date": "2000-01-28"
+          }
+        ]
+      }
+    ],
+    "planned_weeks": [
+      {
+        "week_start": "2000-01-01",
+        "planned": 4,
+        "skipped": 0,
+        "matched": 1,
+        "by_sport": {
+          "crossfit": 0,
+          "other": 0,
+          "rest": 0,
+          "running": 1,
+          "strength": 0,
+          "walking": 0
+        }
+      }
+    ]
+  },
+  "latest_zone_profiles": [],
+  "activities": [
+    {
+      "ref": "a0001",
+      "date": "2000-01-02",
+      "category": "running_outdoor",
+      "fit_status": "decoded",
+      "training_load": 50.0,
+      "aerobic_effect": 2.5,
+      "anaerobic_effect": 0.4,
+      "garmin_reported_zone_s": {
+        "z1_s": null,
+        "z2_s": null,
+        "z3_s": null,
+        "z4_s": null,
+        "z5_s": null
+      },
+      "sessions": [],
+      "laps": [],
+      "feedback": {
+        "status": "recorded",
+        "rpe": 6,
+        "mood": "good",
+        "fatigue": 3,
+        "pain": 0
+      }
+    },
+    {
+      "ref": "a0002",
+      "date": "2000-01-01",
+      "category": "strength_training",
+      "fit_status": "pending_or_unavailable",
+      "training_load": null,
+      "aerobic_effect": null,
+      "anaerobic_effect": null,
+      "garmin_reported_zone_s": {
+        "z1_s": null,
+        "z2_s": null,
+        "z3_s": null,
+        "z4_s": null,
+        "z5_s": null
+      },
+      "sessions": [],
+      "laps": [],
+      "feedback": {
+        "status": "not_entered",
+        "rpe": null,
+        "mood": null,
+        "fatigue": null,
+        "pain": null
+      }
+    }
+  ],
+  "wellness_daily": [
+    {
+      "date": "2000-01-01",
+      "sources": [
+        {
+          "source": "hrv",
+          "series": "daily",
+          "fetched_date_utc": "2000-01-02",
+          "metrics": {
+            "hrv_night_ms": 1.0,
+            "hrv_high_5min_ms": 1.0,
+            "hrv_weekly_ms": 1.0,
+            "baseline_low_ms": 1.0,
+            "baseline_upper_ms": 1.0,
+            "hrv_status": "BALANCED"
+          }
+        },
+        {
+          "source": "sleep",
+          "series": "daily",
+          "fetched_date_utc": "2000-01-02",
+          "metrics": {
+            "sleep_s": 1.0,
+            "deep_s": 1.0,
+            "light_s": 1.0,
+            "rem_s": 1.0,
+            "awake_s": 1.0,
+            "sleep_score": 1.0,
+            "nap_s": 1.0
+          }
+        },
+        {
+          "source": "body_battery",
+          "series": "daily",
+          "fetched_date_utc": "2000-01-02",
+          "metrics": {
+            "charged": 1.0,
+            "drained": 1.0
+          }
+        },
+        {
+          "source": "stress",
+          "series": "daily",
+          "fetched_date_utc": "2000-01-02",
+          "metrics": {
+            "stress_avg": 1.0
+          }
+        },
+        {
+          "source": "daily_summary",
+          "series": "daily",
+          "fetched_date_utc": "2000-01-02",
+          "metrics": {
+            "resting_hr_bpm": 1.0,
+            "min_hr_bpm": 1.0,
+            "max_hr_bpm": 1.0,
+            "battery_latest": 1.0,
+            "battery_max": 1.0,
+            "battery_min": 1.0,
+            "steps": 1.0,
+            "stress_avg": 1.0
+          }
+        },
+        {
+          "source": "vo2max",
+          "series": "daily",
+          "fetched_date_utc": "2000-01-02",
+          "metrics": {
+            "vo2max_precise": 1.0,
+            "vo2max_reported": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "date": "2000-01-02",
+      "sources": []
+    }
+  ],
+  "weekly": [
+    {
+      "week_start": "2000-01-01",
+      "from": "2000-01-01",
+      "through": "2000-01-02",
+      "groups": [
+        {
+          "group": "all",
+          "activities": 2,
+          "with_single_fit_session": 2,
+          "timer_s": {
+            "known_sum": 3600.0,
+            "known_activities": 2,
+            "missing_activities": 0
+          },
+          "distance_m": {
+            "known_sum": 10000.0,
+            "known_activities": 2,
+            "missing_activities": 0
+          },
+          "training_load": {
+            "known_sum": 50.0,
+            "known_activities": 2,
+            "missing_activities": 0
+          },
+          "garmin_reported_zones": {
+            "complete_activities": 0,
+            "missing_or_partial_activities": 2,
+            "seconds": {
+              "z1_s": null,
+              "z2_s": null,
+              "z3_s": null,
+              "z4_s": null,
+              "z5_s": null
+            },
+            "historical_boundaries_known": false,
+            "timer_comparison": {
+              "paired_activities": 0,
+              "timer_s": null,
+              "reported_zone_s": null,
+              "difference_timer_minus_zones_s": null,
+              "reported_zone_to_timer_pct": null
+            }
+          }
+        },
+        {
+          "group": "running_outdoor",
+          "activities": 1,
+          "with_single_fit_session": 1,
+          "timer_s": {
+            "known_sum": 1800.0,
+            "known_activities": 1,
+            "missing_activities": 0
+          },
+          "distance_m": {
+            "known_sum": 5000.0,
+            "known_activities": 1,
+            "missing_activities": 0
+          },
+          "training_load": {
+            "known_sum": 50.0,
+            "known_activities": 1,
+            "missing_activities": 0
+          },
+          "garmin_reported_zones": {
+            "complete_activities": 0,
+            "missing_or_partial_activities": 1,
+            "seconds": {
+              "z1_s": null,
+              "z2_s": null,
+              "z3_s": null,
+              "z4_s": null,
+              "z5_s": null
+            },
+            "historical_boundaries_known": false,
+            "timer_comparison": {
+              "paired_activities": 0,
+              "timer_s": null,
+              "reported_zone_s": null,
+              "difference_timer_minus_zones_s": null,
+              "reported_zone_to_timer_pct": null
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "training_history": {
+    "method": "deterministic_v1",
+    "months": []
+  },
+  "semantics": {
+    "historical_zone_bounds_known": false,
+    "zone_seconds_mapping_live_verified": false,
+    "fit_pace_basis": "timer_not_moving",
+    "cadence_unit": "fit_cycles_per_min",
+    "aggregation_basis": "single_fit_session_only",
+    "raw_samples_included": false,
+    "readiness_or_recovery_time_inferred": false,
+    "free_text_included": false,
+    "history_outside_window": "monthly_summary_only",
+    "planned_horizon_days": 28,
+    "pseudonym_scope": "single_file",
+    "stale_sources": "export_fails"
+  }
+}
