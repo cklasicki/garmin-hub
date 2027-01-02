@@ -294,7 +294,7 @@ function TrainingPage() {
         <div className="calendar-frame"><FullCalendar plugins={[dayGridPlugin, interactionPlugin]} initialView="dayGridMonth" locale={plLocale}
           headerToolbar={{ left: 'prev,next today', center: 'title', right: 'dayGridMonth,dayGridWeek' }} buttonText={{ today: 'Dziś', month: 'Miesiąc', week: 'Tydzień' }}
           events={fullCalendarEvents} editable selectable dateClick={(info) => { setEditingWorkout(null); setWorkout({ name: '', local_date: info.dateStr, sport: 'running', notes: '', stepsText: '[\n  { "type": "work", "duration_s": 3600 }\n]', status: 'planned', cycle_id: null }) }}
-          eventClick={(info) => { const props = info.event.extendedProps as { kind?: string; activity_id?: string; workout_id?: string }; if (props.kind === 'actual' && props.activity_id) navigate(`/activities/${encodeURIComponent(props.activity_id)}`); else if (props.workout_id) void editWorkoutById(props.workout_id) }}
+          eventClick={(info) => { const props = info.event.extendedProps as { kind?: string; activity_id?: string; workout_id?: string }; if (props.kind === 'actual' && props.activity_id) navigate(`/trening/aktywnosci/${encodeURIComponent(props.activity_id)}`); else if (props.workout_id) void editWorkoutById(props.workout_id) }}
           eventDrop={(info) => void onCalendarDrop({ event: { id: info.event.id, startStr: info.event.startStr }, revert: info.revert })}
           datesSet={(info) => setRange([dateOnly(info.start), dateOnly(new Date(info.end.getTime() - 86400000))])} height="auto" />
         </div>
@@ -312,7 +312,7 @@ function TrainingPage() {
         {matches.length ? <div className="match-list">{matches.map((match) => {
           const event = events.find((item) => item.kind === 'planned' && item.workout_id === match.workout_id)
           return <div className="match-row" key={match.workout_id}><div><strong>{event?.title ?? 'Planowany trening'}</strong><small>{event ? formatDate(event.start) : ''} · <span className={`match-status status-${match.status}`}>{workoutStatusName(match.status)}</span></small>
-            {match.activity && <Link className="text-link" to={`/activities/${encodeURIComponent(match.activity.activity_id)}`}>{match.activity.activity_name || match.activity.category} · {formatDate(match.activity.local_date)}</Link>}
+            {match.activity && <Link className="text-link" to={`/trening/aktywnosci/${encodeURIComponent(match.activity.activity_id)}`}>{match.activity.activity_name || match.activity.category} · {formatDate(match.activity.local_date)}</Link>}
             {match.status === 'ambiguous' && <div className="match-candidates">{match.candidates.map((candidate) => <Button key={candidate.activity_id} variant="outline" onClick={() => void chooseMatch(match, candidate.activity_id)}>{candidate.activity_name || candidate.category} · {formatDate(candidate.local_date)}</Button>)}</div>}
           </div>{match.status === 'matched_manual' && <Button variant="ghost" onClick={() => void clearMatch(match)}>Rozłącz</Button>}</div>
         })}</div> : <div className="empty-match">Po dodaniu treningów do kalendarza pojawi się tu ich status wykonania.</div>}
