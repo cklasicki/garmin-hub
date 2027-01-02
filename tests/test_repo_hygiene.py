@@ -47,9 +47,11 @@ def forbidden_path(name: str) -> bool:
 def content_findings(name: str, text: str) -> list[str]:
     findings = []
     for match in KEY_ASSIGNMENT.finditer(text):
-        if match.group(1) not in PLACEHOLDER_VALUES:
+        value = match.group(1)
+        if value not in PLACEHOLDER_VALUES and not value.startswith(("SYNTHETIC_", "{")):  # "{" = f-string template
             findings.append("GARMIN_API_KEY assignment with a non-placeholder value")
-    if JWT.search(text):
+    # Tests may use JWT-shaped fixtures, but only when they carry the explicit SYNTHETIC_ marker.
+    if any("SYNTHETIC_" not in match.group(0) for match in JWT.finditer(text)):
         findings.append("JWT-shaped token")
     for match in SECRET_NEAR_KEYWORD.finditer(text):
         if "SYNTH" not in match.group(2).upper() and "SENTINEL" not in match.group(2).upper():
@@ -88,6 +90,8 @@ class RepositoryHygieneTests(unittest.TestCase):
         self.assertTrue(content_findings("x", "api_key: " + "A" * 40))
         self.assertFalse(content_findings("x", "GARMIN_API_KEY=SYNTHETIC_TEST_KEY_NOT_REAL"))
         self.assertFalse(content_findings("x", "GARMIN_API_KEY="))
+        self.assertFalse(content_findings("x", "GARMIN_API_KEY=SYNTHETIC_TEST_KEY_OTHER"))
+        self.assertFalse(content_findings("x", "t = eyJSYNTHETICHEADER.eyJSYNTHETICPAYLOAD.SYNTHETIC_SIGNATURE_NOT_REAL"))
         self.assertTrue(forbidden_path("data/training.sqlite3"))
         self.assertTrue(forbidden_path("frontend/reports/a.json"))
         self.assertFalse(forbidden_path(".env.example"))
