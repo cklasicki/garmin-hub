@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Odpowiedź modelu: review",
+  "x-prompt-type": "review",
+  "x-template-version": 2,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["missing", "summary", "observations", "questions", "refusal", "refs"],
+  "properties": {
+    "missing": {
+      "type": "array", "maxItems": 50, "x-section": "Braki danych",
+      "items": {"type": "string", "minLength": 1, "maxLength": 300}
+    },
+    "summary": {
+      "type": ["string", "null"], "minLength": 1, "maxLength": 2000,
+      "x-section": "Podsumowanie okresu", "x-content": true
+    },
+    "observations": {
+      "type": ["array", "null"], "maxItems": 30, "x-section": "Obserwacje", "x-content": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 500}
+    },
+    "questions": {
+      "type": ["array", "null"], "maxItems": 20, "x-section": "Pytania do zawodnika", "x-content": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 300}
+    },
+    "refusal": {"type": ["string", "null"], "minLength": 1, "maxLength": 500},
+    "refs": {
+      "type": "array", "maxItems": 100, "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][0-9]{4}$"}
+    }
+  }
+}

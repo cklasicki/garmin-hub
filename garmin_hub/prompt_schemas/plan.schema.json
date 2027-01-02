@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Odpowiedź modelu: plan",
+  "x-prompt-type": "plan",
+  "x-template-version": 2,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["missing", "weeks", "rationale", "risks", "refusal", "refs"],
+  "properties": {
+    "missing": {
+      "type": "array", "maxItems": 50, "x-section": "Braki danych",
+      "items": {"type": "string", "minLength": 1, "maxLength": 300}
+    },
+    "weeks": {
+      "type": ["array", "null"], "maxItems": 52, "x-section": "Propozycja struktury tygodni", "x-content": true,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["week", "goal", "load", "rest_days"],
+        "properties": {
+          "week": {"type": "integer", "minimum": 1, "maximum": 52},
+          "goal": {"type": "string", "minLength": 1, "maxLength": 200},
+          "load": {"type": "string", "minLength": 1, "maxLength": 100},
+          "rest_days": {"type": "integer", "minimum": 0, "maximum": 7}
+        }
+      }
+    },
+    "rationale": {
+      "type": ["string", "null"], "minLength": 1, "maxLength": 2000,
+      "x-section": "Uzasadnienie", "x-content": true
+    },
+    "risks": {
+      "type": ["array", "null"], "maxItems": 20, "x-section": "Ryzyka i warunki zmiany planu", "x-content": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 300}
+    },
+    "refusal": {"type": ["string", "null"], "minLength": 1, "maxLength": 500},
+    "refs": {
+      "type": "array", "maxItems": 100, "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][0-9]{4}$"}
+    }
+  }
+}

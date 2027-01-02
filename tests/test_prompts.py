@@ -64,7 +64,7 @@ class TemplateFileTests(PromptTestCase):
         listed = list_templates()
         self.assertEqual([item["type"] for item in listed], list(TEMPLATE_TYPES))
         for item in listed:
-            self.assertEqual(item["version"], 1)
+            self.assertEqual(item["version"], load_template(item["type"]).version)
             self.assertRegex(item["sha256"], r"^[0-9a-f]{64}$")
 
     def test_hash_is_stable_across_loads_and_line_endings(self):
@@ -92,13 +92,14 @@ class TemplateFileTests(PromptTestCase):
     def test_version_bump_must_also_update_the_lock(self):
         locked = load_locked_versions()
         original = (TEMPLATE_DIR / "workout.txt").read_text(encoding="utf-8")
+        current = load_template("workout").version
         changed = original.replace("Rola:", "Rola (zmieniona):", 1).replace(
-            "version=1", "version=2", 1)
+            f"version={current}", f"version={current + 1}", 1)
         bumped = parse_template(changed, "workout")
         with self.assertRaisesRegex(PromptError, "versions.json"):
             verify_template(bumped, locked)
         updated_lock = json.loads(json.dumps(locked))
-        updated_lock["workout"] = {"version": 2, "sha256": bumped.sha256}
+        updated_lock["workout"] = {"version": current + 1, "sha256": bumped.sha256}
         verify_template(bumped, updated_lock)
 
     def test_version_cannot_go_backwards(self):
@@ -219,7 +220,7 @@ class SavedExportTests(PromptTestCase):
         self.assertEqual(path, self.store.root / "prompts" / "review.txt")
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(path.parent.stat().st_mode), 0o700)
-        self.assertEqual(result["template_version"], 1)
+        self.assertEqual(result["template_version"], load_template("review").version)
         self.assertNotIn("text", result)
 
     def test_render_to_explicit_out_uses_private_helpers(self):

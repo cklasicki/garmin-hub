@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Odpowiedź modelu: adapt",
+  "x-prompt-type": "adapt",
+  "x-template-version": 2,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["missing", "proposal", "rationale", "signals", "refusal", "refs"],
+  "properties": {
+    "missing": {
+      "type": "array", "maxItems": 50, "x-section": "Braki danych",
+      "items": {"type": "string", "minLength": 1, "maxLength": 300}
+    },
+    "proposal": {
+      "type": ["array", "null"], "maxItems": 20, "x-section": "Propozycja zmian", "x-content": true,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["target", "change", "reason"],
+        "properties": {
+          "target": {"type": "string", "minLength": 1, "maxLength": 200},
+          "change": {"type": "string", "minLength": 1, "maxLength": 500},
+          "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+        }
+      }
+    },
+    "rationale": {
+      "type": ["string", "null"], "minLength": 1, "maxLength": 2000,
+      "x-section": "Uzasadnienie", "x-content": true
+    },
+    "signals": {
+      "type": ["array", "null"], "maxItems": 20, "x-section": "Sygnały wymagające uwagi lub konsultacji",
+      "x-content": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 300}
+    },
+    "refusal": {"type": ["string", "null"], "minLength": 1, "maxLength": 500},
+    "refs": {
+      "type": "array", "maxItems": 100, "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][0-9]{4}$"}
+    }
+  }
+}

@@ -1,0 +1,15 @@
+Ocena postępów wyłącznie na podstawie danych.
+
+```json
+{
+  "missing": ["strefy: brak profilu"],
+  "dimensions": [
+    {"name": "objętość", "description": "Jedna aktywność biegowa w okresie."},
+    {"name": "obciążenie", "description": "Obciążenie 50 w aktywności a0001."}
+  ],
+  "changes": ["Druga aktywność w okresie nie ma obciążenia (brak danych FIT)."],
+  "not_assessable": ["Gotowość do zawodów: dane nie obejmują wystarczającego okresu."],
+  "refusal": null,
+  "refs": ["a0001", "a0002"]
+}
+```

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Odpowiedź modelu: workout",
+  "x-prompt-type": "workout",
+  "x-template-version": 2,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["missing", "proposal", "rationale", "risks", "refusal", "refs"],
+  "properties": {
+    "missing": {
+      "type": "array", "maxItems": 50, "x-section": "Braki danych",
+      "items": {"type": "string", "minLength": 1, "maxLength": 300}
+    },
+    "proposal": {
+      "type": ["object", "null"], "x-section": "Propozycja treningu", "x-content": true,
+      "additionalProperties": false,
+      "required": ["discipline", "duration_min", "description", "intensity"],
+      "properties": {
+        "discipline": {"type": "string", "minLength": 1, "maxLength": 40},
+        "duration_min": {"type": "integer", "minimum": 1, "maximum": 600},
+        "description": {"type": "string", "minLength": 1, "maxLength": 1000},
+        "intensity": {"type": "string", "minLength": 1, "maxLength": 200}
+      }
+    },
+    "rationale": {
+      "type": ["string", "null"], "minLength": 1, "maxLength": 2000,
+      "x-section": "Uzasadnienie", "x-content": true
+    },
+    "risks": {
+      "type": ["array", "null"], "maxItems": 20, "x-section": "Ryzyka i ograniczenia", "x-content": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 300}
+    },
+    "refusal": {"type": ["string", "null"], "minLength": 1, "maxLength": 500},
+    "refs": {
+      "type": "array", "maxItems": 100, "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][0-9]{4}$"}
+    }
+  }
+}
