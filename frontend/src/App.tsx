@@ -6,7 +6,7 @@ import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import EChartsReactCore from 'echarts-for-react/lib/core'
-import { BrowserRouter, Link, NavLink, Route, Routes, useParams } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { api, categoryName, distance, duration, formatDate, number, preciseDistance, preciseDuration } from './api'
 import type { Activity, ActivityDetail, ActivityPage, Dashboard, DecouplingReport, EfficiencyReport, EfficiencyScope, RecoveryDashboard, RecoveryMetric, LoadReport, Settings, SyncStatus, TrainingGoal, ZoneActivity, ZoneQuality, ZoneSnapshot } from './api'
 import { Badge, Button, Card } from './components/ui'
@@ -685,31 +685,29 @@ const signedSeconds = (value: number) => `${value > 0 ? '+' : ''}${number.format
 const signedPoints = (value: number) => `${value > 0 ? '+' : ''}${number.format(value)} p.p.`
 const snapshotFloors = (snapshot: ZoneSnapshot) => [snapshot.z1_floor, snapshot.z2_floor, snapshot.z3_floor, snapshot.z4_floor, snapshot.z5_floor]
 
-// Zone bands on one bpm axis, in the style of a range chart: one row per zone, a bar from floor to upper bound.
-// Only the configuration in force is available from the API; a second series needs a defined source.
+// Zone ranges on one bpm axis: one row per zone, bar from floor to upper bound, range on the right.
+// Only the configuration in force is available from the API.
 function ZoneConfigChart({ profile }: { profile: ZoneSnapshot }) {
-  const option = useMemo(() => {
-    const floors = snapshotFloors(profile)
-    const uppers: (number | null)[] = floors.map((_floor, index) => index < 4 ? floors[index + 1] - 1 : profile.max_hr)
-    const axisMin = Math.max(0, floors[0] - 10)
-    const axisMax = Math.max(profile.max_hr ?? 0, floors[4]) + 10
-    const labels = floors.map((floor, index) => uppers[index] == null ? `od ${number.format(floor)}` : `${number.format(floor)}–${number.format(uppers[index] ?? floor)}`)
-    return {
-      animationDuration: 300,
-      tooltip: { trigger: 'item', backgroundColor: '#182b21', borderWidth: 0, textStyle: { color: '#fff' },
-        formatter: (raw: unknown) => `S${(raw as { dataIndex: number }).dataIndex + 1}: ${labels[(raw as { dataIndex: number }).dataIndex]} bpm` },
-      grid: { top: 8, left: 40, right: 78, bottom: 26 },
-      xAxis: { type: 'value', min: axisMin, max: axisMax, name: 'bpm', nameLocation: 'end', nameTextStyle: { color: '#89958c', fontSize: 10 }, axisLabel: { color: '#89958c', fontSize: 10 }, splitLine: { lineStyle: { color: '#f0f3f0' } } },
-      yAxis: { type: 'category', inverse: true, data: ZONE_ROWS, axisLabel: { color: '#405347', fontSize: 11, fontWeight: 700 }, axisTick: { show: false }, axisLine: { show: false } },
-      series: [
-        { name: 'offset', type: 'bar', stack: 'obecne', silent: true, itemStyle: { color: 'transparent' }, data: floors.map((floor) => floor - axisMin) },
-        { name: 'Obecne', type: 'bar', stack: 'obecne', barMaxWidth: 16, itemStyle: { color: '#2f6b4a', borderRadius: 6 },
-          label: { show: true, position: 'right', color: '#405347', fontSize: 11, formatter: (raw: unknown) => labels[(raw as { dataIndex: number }).dataIndex] },
-          data: floors.map((floor, index) => (uppers[index] ?? axisMax) - floor + (uppers[index] == null ? 0 : 1)) },
-      ],
-    }
-  }, [profile])
-  return <EChartsReactCore echarts={echarts} option={option} style={{ height: 200 }} notMerge />
+  const floors = snapshotFloors(profile)
+  const uppers: (number | null)[] = floors.map((_floor, index) => index < 4 ? floors[index + 1] - 1 : profile.max_hr)
+  const axisMin = Math.max(0, floors[0] - 10)
+  const axisMax = Math.max(profile.max_hr ?? 0, floors[4]) + 10
+  const span = axisMax - axisMin
+  const percent = (value: number) => `${((value - axisMin) / span) * 100}%`
+  return <div className="zone-config-chart">
+    <div className="zone-config-legend"><span className="zone-dot" />Obecne</div>
+    {ZONE_ROWS.map((label, index) => {
+      const from = floors[index]
+      const to = uppers[index]
+      const end = to == null ? axisMax : to + 1
+      return <div className="zone-config-row" key={label}>
+        <span className="zone-config-label">{label}</span>
+        <div className="zone-config-track" aria-hidden="true"><i style={{ left: percent(from), width: `${((end - from) / span) * 100}%` }} /></div>
+        <span className="zone-config-range">{to == null ? `od ${number.format(from)}` : `${number.format(from)}–${number.format(to)}`} bpm</span>
+      </div>
+    })}
+    <p className="muted small">Oś: {number.format(axisMin)}–{number.format(axisMax)} bpm</p>
+  </div>
 }
 
 function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
@@ -759,8 +757,8 @@ function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
         <ZoneBandsChart items={history} />
         {history.length ? <div className="table-scroll"><table><thead><tr><th>Data</th><th>Aktywność</th><th>Konfiguracja</th><th>Pokrycie FIT</th><th>Flagi jakości</th></tr></thead><tbody>
           {history.map((item) => <tr key={item.activity_id}>
-            <td><Link to={`/activities/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)}</Link></td>
-            <td><Link to={`/activities/${encodeURIComponent(item.activity_id)}`}>{categoryName(item.category)}</Link><span className="muted small zone-reason"> sport strefowy: {ZONE_SPORT_LABEL[item.zone_sport] ?? item.zone_sport}</span></td>
+            <td><Link className="zone-link" to={`/activities/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)}</Link></td>
+            <td><Link className="zone-link" to={`/activities/${encodeURIComponent(item.activity_id)}`}>{categoryName(item.category)}</Link><span className="muted small zone-reason"> sport strefowy: {ZONE_SPORT_LABEL[item.zone_sport] ?? item.zone_sport}</span></td>
             <td>{item.zone_reference.status === 'observed_snapshot' ? ZONE_REFERENCE_LABEL.observed_snapshot : 'brak obowiązującej konfiguracji'}<span className="muted small zone-reason">{zoneReasonText(item.zone_reference.reason)}</span></td>
             <td>{item.fit_estimate.coverage_pct == null ? '—' : `${number.format(item.fit_estimate.coverage_pct)} %`}<span className="muted small zone-reason">{item.fit_estimate.coverage_pct == null ? zoneReasonText(item.fit_estimate.reason) : ''}</span></td>
             <td>{item.quality_flags.length ? item.quality_flags.map((code) => ZONE_FLAG_LABEL[code] ?? code).join(', ') : 'brak'}</td>
@@ -797,6 +795,7 @@ function zoneBounds(snapshot: ZoneSnapshot | null, index: number): string | null
 }
 
 function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
+  const navigate = useNavigate()
   const rows = useMemo(() => items.filter((item) => (item.garmin_reported.total_s ?? 0) > 0).slice().reverse(), [items])
   const reference = rows.find((item) => item.zone_reference.snapshot)?.zone_reference.snapshot ?? null
   const option = useMemo(() => ({
@@ -827,8 +826,10 @@ function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
   }), [rows])
   if (!rows.length) return <EmptyState title="Brak czasów stref do wykresu" text="Garmin nie zwrócił czasów stref dla wybranych aktywności." />
   return <div className="zone-bands">
+    <p className="muted small">Kliknij słupek, aby otworzyć aktywność.</p>
     <p className="data-note"><b>Granice stref</b> {reference ? ZONE_SECONDS.map(([, label], index) => `${label.replace('Strefa ', 'Z')} ${zoneBounds(reference, index)}`).join(' · ') : 'nieznane: brak konfiguracji w czasie aktywności'}</p>
-    <EChartsReactCore echarts={echarts} option={option} style={{ height: Math.max(220, rows.length * 34 + 70) }} notMerge />
+    <EChartsReactCore echarts={echarts} option={option} style={{ height: Math.max(220, rows.length * 34 + 70) }} notMerge
+      onEvents={{ click: (params: unknown) => navigate(`/activities/${encodeURIComponent(rows[(params as { dataIndex: number }).dataIndex].activity_id)}`) }} />
   </div>
 }
 
