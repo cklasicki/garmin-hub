@@ -1,18 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import * as echarts from 'echarts/core'
-import { BarChart, LineChart } from 'echarts/charts'
-import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
-import { CanvasRenderer } from 'echarts/renderers'
-import EChartsReactCore from 'echarts-for-react/lib/core'
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, categoryName, distance, duration, formatDate, number, preciseDistance, preciseDuration } from './api'
-import type { Activity, ActivityDetail, ActivityPage, Dashboard, DecouplingReport, EfficiencyReport, EfficiencyScope, RecoveryDashboard, RecoveryMetric, LoadReport, Settings, SyncStatus, TrainingGoal, ZoneActivity, ZoneQuality, ZoneSnapshot } from './api'
+import type { Activity, EfficiencyScope, RecoveryMetric, Settings, SyncStatus, TrainingGoal, ZoneActivity, ZoneSnapshot } from './api'
 import { Badge, Button, Card, EmptyState, ErrorState, MetricCard, PageHeader } from './components/ui'
+import { ChartCard, ChartFrame } from './components/ChartFrame'
+import { METRIC_COLOR, axisLine, categoryAxis, plainGrid, tickLabel, tooltipStyle, valueAxis } from './components/charts'
+import { useReport } from './useReport'
 import { color } from './theme'
 import './App.css'
 
-echarts.use([LineChart, BarChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 const PAGE_OPENED_AT = new Date()
 const TrainingPage = lazy(() => import('./TrainingPage'))
 
@@ -80,38 +77,34 @@ function SyncPanel({ onFinished }: { onFinished: () => void }) {
 }
 
 function DashboardPage() {
-  const initial = recentRange(30)
-  const [range, setRange] = useState(initial)
-  const [dashboard, setDashboard] = useState<Dashboard | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const load = useCallback(async () => {
-    setLoading(true); setError(null)
-    try { setDashboard(await api.dashboard(range[0], range[1])) }
-    catch (reason) { setDashboard(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu lokalnej bazy') }
-    finally { setLoading(false) }
-  }, [range])
-  useEffect(() => {
-    const timer = window.setTimeout(() => { void load() }, 0)
-    return () => window.clearTimeout(timer)
-  }, [load])
-  const chart = useMemo(() => ({
+  const [range, setRange] = useState(() => recentRange(30))
+  const { data: dashboard, error, loading, retry } = useReport(() => api.dashboard(range[0], range[1]), range.join('|'), 'Błąd odczytu lokalnej bazy')
+  // Distance (km) and training load have different units, so each gets its own single-axis chart.
+  const dates = useMemo(() => dashboard?.history.map((item) => item.date) ?? [], [dashboard])
+  const distanceChart = useMemo(() => ({
     animationDuration: 350,
-    tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
-    legend: { top: 0, right: 4, itemWidth: 9, itemHeight: 9, textStyle: { color: color('text-muted'), fontSize: 12 } },
-    grid: { top: 38, left: 47, right: 45, bottom: 28 },
-    xAxis: { type: 'category', boundaryGap: false, data: dashboard?.history.map((item) => item.date) ?? [], axisLine: { lineStyle: { color: color('border') } }, axisLabel: { color: color('text-muted'), fontSize: 12, formatter: (value: string) => value.slice(5) } },
-    yAxis: [{ type: 'value', name: 'km', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } }, { type: 'value', name: 'load', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { show: false } }],
-    series: [
-      { name: 'Dystans', type: 'line', smooth: false, connectNulls: false, yAxisIndex: 0, symbolSize: 5, lineStyle: { width: 2, color: color('accent') }, itemStyle: { color: color('accent') }, data: dashboard?.history.map((item) => item.distance_m.known_sum == null ? null : Math.round(item.distance_m.known_sum / 100) / 10) ?? [] },
-      { name: 'Obciążenie', type: 'line', smooth: false, connectNulls: false, yAxisIndex: 1, symbolSize: 5, lineStyle: { width: 2, color: color('amber') }, itemStyle: { color: color('amber') }, data: dashboard?.history.map((item) => item.training_load.known_sum) ?? [] },
-    ],
-  }), [dashboard])
-  const refreshFinished = useCallback(() => { void load() }, [load])
+    tooltip: tooltipStyle(),
+    grid: plainGrid,
+    xAxis: { ...categoryAxis(dates, { formatter: (value: string) => value.slice(5) }), boundaryGap: false, axisLine: axisLine() },
+    yAxis: valueAxis('km'),
+    series: [{ name: 'Dystans [km]', type: 'line', smooth: false, connectNulls: false, symbolSize: 5,
+      lineStyle: { width: 2, color: color(METRIC_COLOR.distance) }, itemStyle: { color: color(METRIC_COLOR.distance) },
+      data: dashboard?.history.map((item) => item.distance_m.known_sum == null ? null : Math.round(item.distance_m.known_sum / 100) / 10) ?? [] }],
+  }), [dashboard, dates])
+  const loadChart = useMemo(() => ({
+    animationDuration: 350,
+    tooltip: tooltipStyle(),
+    grid: plainGrid,
+    xAxis: { ...categoryAxis(dates, { formatter: (value: string) => value.slice(5) }), boundaryGap: false, axisLine: axisLine() },
+    yAxis: valueAxis('obciążenie'),
+    series: [{ name: 'Obciążenie Garmin', type: 'line', smooth: false, connectNulls: false, symbolSize: 5,
+      lineStyle: { width: 2, color: color(METRIC_COLOR.load) }, itemStyle: { color: color(METRIC_COLOR.load) },
+      data: dashboard?.history.map((item) => item.training_load.known_sum) ?? [] }],
+  }), [dashboard, dates])
   const freshness = dashboard?.freshness
   return <>
     <PageHeader title="Przegląd treningów" subtitle="Historia, obciążenie i stan lokalnej synchronizacji." action={<div className="date-range"><label>Od<input type="date" value={range[0]} max={range[1]} onChange={(event) => setRange([event.target.value, range[1]])} /></label><label>Do<input type="date" value={range[1]} min={range[0]} onChange={(event) => setRange([range[0], event.target.value])} /></label></div>} />
-    {error && <ErrorState error={error} retry={() => void load()} />}
+    {error && <ErrorState error={error} retry={retry} />}
     <div className="metric-grid">
       <MetricCard label="Aktywności" value={dashboard ? number.format(dashboard.summary.activities) : loading ? '…' : '—'} note="w wybranym zakresie" icon="◷" />
       <MetricCard label="Dystans z FIT" value={dashboard ? distance(dashboard.summary.distance_m.known_sum) : loading ? '…' : '—'} note={`${dashboard?.summary.distance_m.known_activities ?? 0} aktywności z danymi`} icon="↗" />
@@ -119,11 +112,20 @@ function DashboardPage() {
       <MetricCard label="Obciążenie Garmin" value={dashboard?.summary.training_load.known_sum == null ? (loading ? '…' : '—') : number.format(dashboard.summary.training_load.known_sum)} note={`${dashboard?.summary.training_load.known_activities ?? 0} aktywności`} icon="⌁" />
     </div>
     <div className="dashboard-grid">
-      <Card className="chart-card"><div className="panel-heading"><div><p className="eyebrow">TREND</p><h2>Dystans i obciążenie</h2></div><span className="muted small">{formatDate(range[0])} – {formatDate(range[1])}</span></div>{dashboard?.history.length ? <EChartsReactCore echarts={echarts} option={chart} style={{ height: 260, width: '100%' }} notMerge /> : <EmptyState title={loading ? 'Wczytuję dane…' : error ? 'Nie udało się wczytać wykresu' : 'Brak treningów w tym zakresie'} text={loading ? 'Za chwilę pokażę podsumowanie.' : error ? 'Spróbuj ponownie, gdy połączenie z lokalnym serwisem będzie działać.' : 'Zmień daty albo uruchom synchronizację Garmin.'} />}</Card>
-      <SyncPanel onFinished={refreshFinished} />
+      <div className="chart-stack">
+        {(['distance', 'load'] as const).map((metric) => {
+          const chartOption = metric === 'distance' ? distanceChart : loadChart
+          const title = metric === 'distance' ? 'Dystans z FIT' : 'Obciążenie Garmin'
+          return <ChartCard key={metric} className="chart-card" eyebrow="TREND" title={title}
+            note={<span className="muted small">{formatDate(range[0])} – {formatDate(range[1])}</span>}>
+            {dashboard?.history.length ? <ChartFrame option={chartOption} height={200} /> : <EmptyState title={loading ? 'Wczytuję dane…' : error ? 'Nie udało się wczytać wykresu' : 'Brak treningów w tym zakresie'} text={loading ? 'Za chwilę pokażę podsumowanie.' : error ? 'Spróbuj ponownie, gdy połączenie z lokalnym serwisem będzie działać.' : 'Zmień daty albo uruchom synchronizację Garmin.'} />}
+          </ChartCard>
+        })}
+      </div>
+      <SyncPanel onFinished={retry} />
       <Card className="recent-card"><div className="panel-heading"><div><p className="eyebrow">OSTATNIE AKTYWNOŚCI</p><h2>Ostatnie treningi</h2></div><Link className="text-link" to="/activities">Wszystkie →</Link></div>{dashboard?.recent.length ? <div className="recent-list">{dashboard.recent.map((item) => <ActivityLink item={item} key={item.activity_id} compact />)}</div> : <EmptyState title={loading ? 'Wczytuję aktywności…' : error ? 'Nie udało się wczytać aktywności' : 'Nie ma jeszcze aktywności'} text={loading ? ' ' : error ? 'Spróbuj ponownie później.' : 'Po synchronizacji pojawią się tutaj treningi.'} />}</Card>
       <Card className="category-card"><div className="panel-heading"><div><p className="eyebrow">RODZAJE</p><h2>Podział aktywności</h2></div></div>{dashboard?.categories.length ? <div className="category-list">{dashboard.categories.map((item, index) => <div className="category-row" key={item.category}><span className={`category-dot category-dot-${index % 4}`} /><span className="category-name">{categoryName(item.category)}</span><div className="category-bar"><i style={{ width: `${dashboard.summary.activities ? item.activities / dashboard.summary.activities * 100 : 0}%` }} /></div><strong>{item.activities}</strong></div>)}</div> : <EmptyState title={loading ? 'Wczytuję podział…' : 'Brak kategorii'} text="" />}</Card>
-      <GoalPanel key={dashboard?.goal.goal?.updated_utc ?? dashboard?.goal.status ?? 'goal-loading'} goal={dashboard?.goal.goal ?? null} onSaved={refreshFinished} />
+      <GoalPanel key={dashboard?.goal.goal?.updated_utc ?? dashboard?.goal.status ?? 'goal-loading'} goal={dashboard?.goal.goal ?? null} onSaved={retry} />
     </div>
     <ZonesSection refreshToken={freshness?.last_import_utc ?? null} />
     <div className="freshness-line"><span className="status-pulse" />Źródło: lokalna baza SQLite <span>·</span> ostatni import {freshness?.last_import_utc ? new Date(freshness.last_import_utc).toLocaleString('pl-PL') : 'brak danych'} <span>·</span> sync: {freshness?.last_sync_status ?? 'brak danych'}</div>
@@ -141,35 +143,20 @@ const loadText = (value: number | null) => value == null ? '—' : number.format
 
 function LoadPage() {
   const [weeks, setWeeks] = useState(12)
-  const [report, setReport] = useState<LoadReport | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    let active = true
-    const timer = window.setTimeout(() => {
-      setLoading(true); setError(null)
-      api.load(weeks)
-        .then((result) => { if (active) setReport(result) })
-        .catch((reason: unknown) => { if (active) { setReport(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu obciążenia') } })
-        .finally(() => { if (active) setLoading(false) })
-    }, 0)
-    return () => { active = false; window.clearTimeout(timer) }
-  }, [weeks, attempt])
-  const retry = useCallback(() => setAttempt((value) => value + 1), [])
+  const { data: report, error, loading, retry } = useReport(() => api.load(weeks), weeks, 'Błąd odczytu obciążenia')
   const weeklyChart = useMemo(() => {
     const weeklyRows = report?.weekly ?? []
     return {
       animationDuration: 300,
-      tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
-      grid: { top: 18, left: 48, right: 16, bottom: 30 },
-      xAxis: { type: 'category', data: weeklyRows.map((row) => row.week_start), axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
-      yAxis: { type: 'value', name: 'load', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
+      tooltip: tooltipStyle(),
+      grid: plainGrid,
+      xAxis: categoryAxis(weeklyRows.map((row) => row.week_start)),
+      yAxis: valueAxis('obciążenie'),
       series: [{
         name: 'Obciążenie (znane wartości)', type: 'bar',
         data: weeklyRows.map((row) => ({
           value: row.groups.all.training_load.known_sum,
-          itemStyle: { color: row.window_complete ? color('accent') : color('border-strong') },
+          itemStyle: { color: row.window_complete ? color(METRIC_COLOR.load) : color('border-strong') },
         })),
       }],
     }
@@ -178,13 +165,13 @@ function LoadPage() {
     const days = report?.daily_rolling ?? []
     return {
       animationDuration: 300,
-      tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
-      grid: { top: 18, left: 48, right: 16, bottom: 30 },
-      xAxis: { type: 'category', data: days.map((day) => day.date), axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
-      yAxis: { type: 'value', name: 'iloraz', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
+      tooltip: tooltipStyle(),
+      grid: plainGrid,
+      xAxis: categoryAxis(days.map((day) => day.date)),
+      yAxis: valueAxis('iloraz'),
       series: [{
         name: 'Iloraz 7:28 (wszystkie)', type: 'line', connectNulls: false, showSymbol: false,
-        lineStyle: { width: 2, color: color('amber') }, itemStyle: { color: color('amber') },
+        lineStyle: { width: 2, color: color(METRIC_COLOR.ratio) }, itemStyle: { color: color(METRIC_COLOR.ratio) },
         data: days.map((day) => day.groups.all.ratio),
       }],
     }
@@ -211,13 +198,13 @@ function LoadPage() {
         <Card className="detail-chart-card">
           <div className="panel-heading"><div><p className="eyebrow">TYGODNIE</p><h2>Obciążenie Garmin</h2></div><span className="muted small">szare = okno niekompletne</span></div>
           {report.weekly.some((row) => row.groups.all.training_load.known_sum != null)
-            ? <EChartsReactCore echarts={echarts} option={weeklyChart} style={{ height: 250 }} notMerge />
+            ? <ChartFrame option={weeklyChart} />
             : <EmptyState title="Brak obciążenia" text="W wybranym zakresie nie ma aktywności z wartością obciążenia." />}
         </Card>
         <Card className="detail-chart-card">
           <div className="panel-heading"><div><p className="eyebrow">ILORAZ</p><h2>Iloraz 7:28 w czasie</h2></div><span className="muted small">puste = brak wyniku</span></div>
           {report.daily_rolling.some((day) => day.groups.all.ratio != null)
-            ? <EChartsReactCore echarts={echarts} option={ratioChart} style={{ height: 250 }} notMerge />
+            ? <ChartFrame option={ratioChart} />
             : <EmptyState title="Brak ilorazu" text={RATIO_STATUS[report.latest.groups.all.ratio_status] ?? 'Brak kompletnych danych do wyliczenia.'} />}
         </Card>
         <Card className="fit-source-card">
@@ -267,22 +254,7 @@ function EfficiencyPage() {
   const [unit, setUnit] = useState<'kmh' | 'pace'>(() => {
     try { return window.localStorage.getItem('efficiencySpeedUnit') === 'pace' ? 'pace' : 'kmh' } catch { return 'kmh' }
   })
-  const [report, setReport] = useState<EfficiencyReport | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    let active = true
-    const timer = window.setTimeout(() => {
-      setLoading(true); setError(null)
-      api.efficiency(weeks)
-        .then((result) => { if (active) setReport(result) })
-        .catch((reason: unknown) => { if (active) { setReport(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu efektywności') } })
-        .finally(() => { if (active) setLoading(false) })
-    }, 0)
-    return () => { active = false; window.clearTimeout(timer) }
-  }, [weeks, attempt])
-  const retry = useCallback(() => setAttempt((value) => value + 1), [])
+  const { data: report, error, loading, retry } = useReport(() => api.efficiency(weeks), weeks, 'Błąd odczytu efektywności')
   const changeUnit = (value: 'kmh' | 'pace') => {
     setUnit(value)
     try { window.localStorage.setItem('efficiencySpeedUnit', value) } catch { /* storage unavailable: keep in memory */ }
@@ -292,16 +264,16 @@ function EfficiencyPage() {
     const rows = group?.weekly ?? []
     return {
       animationDuration: 300,
-      tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
-      grid: { top: 18, left: 48, right: 16, bottom: 30 },
-      xAxis: { type: 'category', data: rows.map((row) => row.week_start), axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
-      yAxis: { type: 'value', name: 'm/min na 1 bpm', scale: true, axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
+      tooltip: tooltipStyle(),
+      grid: plainGrid,
+      xAxis: categoryAxis(rows.map((row) => row.week_start)),
+      yAxis: valueAxis('m/min na 1 bpm', { scale: true }),
       series: [{
         name: 'Mediana wskaźnika efektywności', type: 'line', connectNulls: false,
-        lineStyle: { width: 2, color: color('accent') }, itemStyle: { color: color('accent') },
+        lineStyle: { width: 2, color: color(METRIC_COLOR.efficiency) }, itemStyle: { color: color(METRIC_COLOR.efficiency) },
         data: rows.map((row) => ({
           value: row.median_efficiency,
-          itemStyle: { color: row.window_complete ? color('accent') : color('border-strong') },
+          itemStyle: { color: row.window_complete ? color(METRIC_COLOR.efficiency) : color('border-strong') },
         })),
       }],
     }
@@ -311,15 +283,14 @@ function EfficiencyPage() {
     const values = rows.map((row) => unit === 'kmh' ? row.median_speed_kmh : row.median_pace_s_per_km)
     return {
       animationDuration: 300,
-      tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
-      grid: { top: 18, left: 48, right: 16, bottom: 30 },
-      xAxis: { type: 'category', data: rows.map((row) => row.week_start), axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
-      yAxis: { type: 'value', scale: true, inverse: unit === 'pace', name: unit === 'kmh' ? 'km/h' : 'min/km',
-        axisLabel: { color: color('text-muted'), fontSize: 12, formatter: (value: number) => unit === 'kmh' ? String(value) : paceText(value) },
-        splitLine: { lineStyle: { color: color('border-soft') } } },
+      tooltip: tooltipStyle(),
+      grid: plainGrid,
+      xAxis: categoryAxis(rows.map((row) => row.week_start)),
+      yAxis: valueAxis(unit === 'kmh' ? 'km/h' : 'min/km', { scale: true, inverse: unit === 'pace',
+        axisLabel: tickLabel({ formatter: (value: number) => unit === 'kmh' ? String(value) : paceText(value) }) }),
       series: [{
         name: unit === 'kmh' ? 'Mediana prędkości [km/h]' : 'Mediana tempa [min/km]', type: 'line', connectNulls: false,
-        lineStyle: { width: 2, color: color('amber') }, itemStyle: { color: color('amber') }, data: values,
+        lineStyle: { width: 2, color: color(METRIC_COLOR.speed) }, itemStyle: { color: color(METRIC_COLOR.speed) }, data: values,
       }],
     }
   }, [group, unit])
@@ -354,13 +325,13 @@ function EfficiencyPage() {
         <Card className="detail-chart-card">
           <div className="panel-heading"><div><p className="eyebrow">TYGODNIE</p><h2>Wskaźnik efektywności</h2></div><span className="muted small">szare = okno niekompletne</span></div>
           {group.weekly.some((row) => row.median_efficiency != null)
-            ? <EChartsReactCore echarts={echarts} option={efficiencyChart} style={{ height: 250 }} notMerge />
+            ? <ChartFrame option={efficiencyChart} />
             : <EmptyState title="Brak porównywalnych sesji" text="W wybranym zakresie nie ma sesji spełniających kryteria." />}
         </Card>
         <Card className="detail-chart-card">
           <div className="panel-heading"><div><p className="eyebrow">TYGODNIE</p><h2>{unit === 'kmh' ? 'Prędkość [km/h]' : 'Tempo [min/km]'}</h2></div></div>
           {group.weekly.some((row) => row.median_speed_kmh != null)
-            ? <EChartsReactCore echarts={echarts} option={speedChart} style={{ height: 250 }} notMerge />
+            ? <ChartFrame option={speedChart} />
             : <EmptyState title="Brak prędkości" text="W wybranym zakresie nie ma sesji spełniających kryteria." />}
         </Card>
         <Card className="activity-table-card">
@@ -412,37 +383,22 @@ const WEEK_REASON: Record<string, string> = {
 function DecouplingPage() {
   const [weeks, setWeeks] = useState(12)
   const [scope, setScope] = useState<EfficiencyScope>('outdoor')
-  const [report, setReport] = useState<DecouplingReport | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    let active = true
-    const timer = window.setTimeout(() => {
-      setLoading(true); setError(null)
-      api.decoupling(weeks)
-        .then((result) => { if (active) setReport(result) })
-        .catch((reason: unknown) => { if (active) { setReport(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu dekuplażu') } })
-        .finally(() => { if (active) setLoading(false) })
-    }, 0)
-    return () => { active = false; window.clearTimeout(timer) }
-  }, [weeks, attempt])
-  const retry = useCallback(() => setAttempt((value) => value + 1), [])
+  const { data: report, error, loading, retry } = useReport(() => api.decoupling(weeks), weeks, 'Błąd odczytu dekuplażu')
   const group = report?.groups[scope]
   const weeklyChart = useMemo(() => {
     const rows = group?.weekly ?? []
     return {
       animationDuration: 300,
-      tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
-      grid: { top: 18, left: 48, right: 16, bottom: 30 },
-      xAxis: { type: 'category', data: rows.map((row) => row.week_start), axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
-      yAxis: { type: 'value', name: '%', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
+      tooltip: tooltipStyle(),
+      grid: plainGrid,
+      xAxis: categoryAxis(rows.map((row) => row.week_start)),
+      yAxis: valueAxis('%'),
       series: [{
         name: 'Mediana dekuplażu [%]', type: 'line', connectNulls: false,
-        lineStyle: { width: 2, color: color('accent') }, itemStyle: { color: color('accent') },
+        lineStyle: { width: 2, color: color(METRIC_COLOR.efficiency) }, itemStyle: { color: color(METRIC_COLOR.efficiency) },
         data: rows.map((row) => ({
           value: row.median_decoupling_pct,
-          itemStyle: { color: row.window_complete ? color('accent') : color('border-strong') },
+          itemStyle: { color: row.window_complete ? color(METRIC_COLOR.efficiency) : color('border-strong') },
         })),
       }],
     }
@@ -475,7 +431,7 @@ function DecouplingPage() {
         <Card className="detail-chart-card">
           <div className="panel-heading"><div><p className="eyebrow">TYGODNIE</p><h2>Mediana dekuplażu</h2></div><span className="muted small">szare = okno niekompletne · dodatnia = spadek w 2. połowie</span></div>
           {group.weekly.some((row) => row.median_decoupling_pct != null)
-            ? <EChartsReactCore echarts={echarts} option={weeklyChart} style={{ height: 250 }} notMerge />
+            ? <ChartFrame option={weeklyChart} />
             : <EmptyState title="Brak wyniku" text="W wybranym zakresie nie ma sesji spełniających kryteria w żadnym tygodniu." />}
         </Card>
         <Card className="fit-source-card">
@@ -527,56 +483,42 @@ const recoveryValue = (key: string, value: number | null) => {
   if (value == null) return '—'
   return key === 'sleep_s' ? (value / 3600).toFixed(1).replace('.', ',') : number.format(value)
 }
-const recoveryChartBase = {
+// Multi-series charts on this page: the legend is needed, so it is added here on top of the shared axes.
+const recoveryChartBase = () => ({
   animationDuration: 300,
-  tooltip: { trigger: 'axis', backgroundColor: color('text'), borderWidth: 0, textStyle: { color: color('surface') } },
+  tooltip: tooltipStyle(),
   grid: { top: 44, left: 8, right: 16, bottom: 12, containLabel: true },
   legend: { type: 'scroll' as const, top: 0, left: 0, right: 0, textStyle: { color: color('text-muted'), fontSize: 12 } },
-}
+})
 
 function RecoveryPage() {
   const [days, setDays] = useState(7)
-  const [report, setReport] = useState<RecoveryDashboard | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    let active = true
-    const timer = window.setTimeout(() => {
-      setLoading(true); setError(null)
-      api.recoveryDashboard(days)
-        .then((result) => { if (active) setReport(result) })
-        .catch((reason: unknown) => { if (active) { setReport(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu regeneracji') } })
-        .finally(() => { if (active) setLoading(false) })
-    }, 0)
-    return () => { active = false; window.clearTimeout(timer) }
-  }, [days, attempt])
-  const retry = useCallback(() => setAttempt((value) => value + 1), [])
+  const { data: report, error, loading, retry } = useReport(() => api.recoveryDashboard(days), days, 'Błąd odczytu regeneracji')
   const dates = useMemo(() => (report?.daily ?? []).map((row) => row.date), [report])
   const series = (key: string, scale = 1) => (report?.daily ?? []).map((row) => row.values[key] == null ? null : Number(row.values[key]) / scale)
   const chart = (name: string, lines: { label: string; data: (number | null)[]; color: string; dashed?: boolean }[], unit: string) => ({
-    ...recoveryChartBase,
-    xAxis: { type: 'category', data: dates, axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } },
-    yAxis: { type: 'value', name: unit, scale: true, axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } },
+    ...recoveryChartBase(),
+    xAxis: categoryAxis(dates),
+    yAxis: valueAxis(unit, { scale: true }),
     series: lines.map((line) => ({ name: line.label, type: 'line', connectNulls: false, showSymbol: true, symbolSize: 5,
       lineStyle: { width: 2, color: line.color, type: line.dashed ? 'dashed' : 'solid' }, itemStyle: { color: line.color }, data: line.data })),
     title: { text: name, show: false },
   })
   const hrvOption = chart('HRV', [
-    { label: 'HRV nocne [ms]', data: series('hrv_night_ms'), color: color('accent') },
+    { label: 'HRV nocne [ms]', data: series('hrv_night_ms'), color: color(METRIC_COLOR.hrv) },
     { label: 'HRV tygodniowe [ms]', data: series('hrv_weekly_ms'), color: color('accent-light') },
     { label: 'Baseline dolna', data: series('hrv_baseline_low_ms'), color: color('border-strong'), dashed: true },
     { label: 'Baseline górna', data: series('hrv_baseline_upper_ms'), color: color('border-strong'), dashed: true },
   ], 'ms')
   const sleepOption = chart('Sen', [
-    { label: 'Czas snu [h]', data: series('sleep_s', 3600), color: color('info') },
+    { label: 'Czas snu [h]', data: series('sleep_s', 3600), color: color(METRIC_COLOR.sleep) },
   ], 'h')
   const batteryOption = chart('Body Battery', [
     { label: 'Naładowanie', data: series('body_battery_charged'), color: color('accent') },
     { label: 'Rozładowanie', data: series('body_battery_drained'), color: color('amber') },
   ], 'pkt')
   const stressOption = chart('Stres', [
-    { label: 'Średni stres', data: series('stress_avg'), color: color('chart-rose') },
+    { label: 'Średni stres', data: series('stress_avg'), color: color(METRIC_COLOR.stress) },
   ], 'pkt')
   const metricByKey = (key: string) => report?.metrics.find((m) => m.key === key)
   const card = (key: string, label: string, value: (m: RecoveryMetric) => string) => {
@@ -605,19 +547,19 @@ function RecoveryPage() {
       <div className="detail-grid">
         <Card className="detail-chart-card">
           <div className="panel-heading"><div><p className="eyebrow">HRV</p><h2>HRV i baseline Garmin</h2></div><span className="muted small">przerwy = brak pomiaru</span></div>
-          <EChartsReactCore echarts={echarts} option={hrvOption} style={{ height: 250 }} notMerge />
+          <ChartFrame option={hrvOption} />
         </Card>
         <Card className="detail-chart-card">
           <div className="panel-heading"><div><p className="eyebrow">SEN</p><h2>Czas snu</h2></div></div>
-          <EChartsReactCore echarts={echarts} option={sleepOption} style={{ height: 250 }} notMerge />
+          <ChartFrame option={sleepOption} />
         </Card>
         <Card className="detail-chart-card">
           <div className="panel-heading"><div><p className="eyebrow">BODY BATTERY</p><h2>Naładowanie i rozładowanie</h2></div></div>
-          <EChartsReactCore echarts={echarts} option={batteryOption} style={{ height: 250 }} notMerge />
+          <ChartFrame option={batteryOption} />
         </Card>
         <Card className="detail-chart-card">
           <div className="panel-heading"><div><p className="eyebrow">STRES</p><h2>Średni poziom stresu</h2></div></div>
-          <EChartsReactCore echarts={echarts} option={stressOption} style={{ height: 250 }} notMerge />
+          <ChartFrame option={stressOption} />
         </Card>
         <Card className="activity-table-card">
           <div className="panel-heading"><div><p className="eyebrow">DZIENNIE</p><h2>Wartości dzień po dniu</h2></div><span className="muted small">— = brak pomiaru</span></div>
@@ -700,32 +642,21 @@ function ZoneConfigChart({ profile }: { profile: ZoneSnapshot }) {
       ],
     }
   }, [profile])
-  return <EChartsReactCore echarts={echarts} option={option} style={{ height: 210 }} notMerge />
+  return <ChartFrame option={option} height={210} />
 }
 
 function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
   const [range] = useState(() => recentRange(30))
-  const [data, setData] = useState<{ profiles: ZoneSnapshot[]; history: ZoneActivity[]; quality: ZoneQuality } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const load = useCallback(async () => {
-    setLoading(true); setError(null)
-    try {
-      const [profiles, history, quality] = await Promise.all([api.zoneProfiles(), api.zoneHistory(20), api.zoneQuality(range[0], range[1])])
-      setData({ profiles: profiles.items, history: history.items, quality })
-    } catch (reason) { setData(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu stref tętna') }
-    finally { setLoading(false) }
-  }, [range])
-  useEffect(() => {
-    const timer = window.setTimeout(() => { void load() }, 0)
-    return () => window.clearTimeout(timer)
-  }, [load, refreshToken])
+  const { data, error, loading, retry } = useReport(async () => {
+    const [profiles, history, quality] = await Promise.all([api.zoneProfiles(), api.zoneHistory(20), api.zoneQuality(range[0], range[1])])
+    return { profiles: profiles.items, history: history.items, quality }
+  }, `${range.join('|')}|${refreshToken ?? ''}`, 'Błąd odczytu stref tętna')
   const history = data?.history ?? []
   const quality = data?.quality
   const compared = history.filter((item) => item.rest_vs_fit.status === 'compared')
   return <section className="zones-section" aria-labelledby="zones-title">
     <div className="panel-heading"><div><p className="eyebrow">STREFY</p><h2 id="zones-title">Strefy tętna i jakość danych</h2></div><span className="muted small">jakość: {formatDate(range[0])} – {formatDate(range[1])}</span></div>
-    {error && <ErrorState error={error} retry={() => void load()} />}
+    {error && <ErrorState error={error} retry={retry} />}
     <div className="zones-grid">
       <Card className="zones-card">
         <p className="eyebrow">KONFIGURACJA</p><h2>Konfiguracja stref</h2>
@@ -831,8 +762,7 @@ function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
       <div className="zone-time-labels" style={{ paddingTop: ZONE_GRID_TOP, paddingBottom: ZONE_GRID_BOTTOM }}>
         {labelled.map((item) => <Link key={item.activity_id} className="zone-link zone-time-label" style={{ height: ZONE_ROW_PX }} to={`/activities/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)} · {categoryName(item.category)}</Link>)}
       </div>
-      <EChartsReactCore echarts={echarts} option={option} style={{ height }} notMerge
-        onEvents={{ click: (params: unknown) => navigate(`/activities/${encodeURIComponent(rows[(params as { dataIndex: number }).dataIndex].activity_id)}`) }} />
+      <ChartFrame option={option} height={height} onEvents={{ click: (params: unknown) => navigate(`/activities/${encodeURIComponent(rows[(params as { dataIndex: number }).dataIndex].activity_id)}`) }} />
     </div>
     <p className="muted small">Kliknij pozycję legendy, aby włączyć lub wyłączyć strefę. Kliknij datę, typ lub słupek, aby otworzyć aktywność.</p>
   </div>
@@ -870,7 +800,6 @@ function GoalPanel({ goal, onSaved }: { goal: TrainingGoal | null; onSaved: () =
 }
 
 function ActivitiesPage() {
-  const [data, setData] = useState<ActivityPage | null>(null)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [fit, setFit] = useState('any')
@@ -878,48 +807,28 @@ function ActivitiesPage() {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [page, setPage] = useState(1)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
   const pageSize = 20
-  const load = useCallback(async () => {
-    setLoading(true); setError(null)
+  const query = (() => {
     const params = new URLSearchParams({ page: String(page), page_size: String(pageSize), sort, fit })
     if (category) params.set('category', category)
     if (search.trim()) params.set('search', search.trim())
     if (startDate) params.set('start_date', startDate)
     if (endDate) params.set('end_date', endDate)
-    try { setData(await api.activities(params)) }
-    catch (reason) { setData(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu aktywności') }
-    finally { setLoading(false) }
-  }, [page, sort, fit, category, search, startDate, endDate])
-  useEffect(() => {
-    const timer = window.setTimeout(() => { void load() }, 0)
-    return () => window.clearTimeout(timer)
-  }, [load])
+    return params.toString()
+  })()
+  const { data, error, loading, retry } = useReport(() => api.activities(new URLSearchParams(query)), query, 'Błąd odczytu aktywności')
   function update(setter: (value: string) => void, value: string) { setter(value); setPage(1) }
   return <>
     <PageHeader title="Aktywności" subtitle="Przeglądaj treningi, filtruj po kategorii i dostępności FIT." />
     <Card className="filter-card"><label className="search-field"><span>⌕</span><input aria-label="Szukaj aktywności" placeholder="Szukaj po nazwie…" value={search} onChange={(event) => update(setSearch, event.target.value)} /></label><label className="filter-select"><span>Kategoria</span><select value={category} onChange={(event) => update(setCategory, event.target.value)}><option value="">Wszystkie</option>{data?.categories.map((name) => <option key={name} value={name}>{categoryName(name)}</option>)}</select></label><label className="filter-select"><span>Dane FIT</span><select value={fit} onChange={(event) => update(setFit, event.target.value)}><option value="any">Wszystkie</option><option value="available">Dostępne</option><option value="missing">Brak</option></select></label><label className="filter-select"><span>Sortowanie</span><select value={sort} onChange={(event) => update(setSort, event.target.value)}><option value="date_desc">Najnowsze</option><option value="date_asc">Najstarsze</option><option value="distance_desc">Dystans</option><option value="duration_desc">Czas</option><option value="name_asc">Nazwa</option></select></label><label className="filter-select"><span>Od</span><input type="date" value={startDate} max={endDate || undefined} onChange={(event) => { setStartDate(event.target.value); setPage(1) }} /></label><label className="filter-select"><span>Do</span><input type="date" value={endDate} min={startDate || undefined} onChange={(event) => { setEndDate(event.target.value); setPage(1) }} /></label></Card>
-    {error && <ErrorState error={error} retry={() => void load()} />}
+    {error && <ErrorState error={error} retry={retry} />}
     <Card className="activity-table-card"><div className="table-heading"><div><strong>{data ? number.format(data.total) : '—'}</strong> aktywności</div><span className="muted small">strona {page} · {pageSize} na stronę</span></div>{data?.items.length ? <div className="activity-table">{data.items.map((item) => <ActivityLink item={item} key={item.activity_id} />)}</div> : <EmptyState title={loading ? 'Wczytuję aktywności…' : 'Brak pasujących aktywności'} text={loading ? ' ' : 'Zmień filtry albo uruchom ręczną synchronizację.'} />}<div className="pagination"><Button variant="outline" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>← Poprzednia</Button><span>{data ? `${Math.min((page - 1) * pageSize + 1, data.total)}–${Math.min(page * pageSize, data.total)} z ${data.total}` : ' '}</span><Button variant="outline" disabled={!data || page * pageSize >= data.total || loading} onClick={() => setPage((value) => value + 1)}>Następna →</Button></div></Card>
   </>
 }
 
 function ActivityDetailPage() {
   const { activityId = '' } = useParams()
-  const [data, setData] = useState<ActivityDetail | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const load = useCallback(async () => {
-    setLoading(true); setError(null)
-    try { setData(await api.activity(activityId)) }
-    catch (reason) { setData(null); setError(reason instanceof Error ? reason.message : 'Błąd odczytu treningu') }
-    finally { setLoading(false) }
-  }, [activityId])
-  useEffect(() => {
-    const timer = window.setTimeout(() => { void load() }, 0)
-    return () => window.clearTimeout(timer)
-  }, [load])
+  const { data, error, loading, retry } = useReport(() => api.activity(activityId), activityId, 'Błąd odczytu treningu')
   const records = data?.fit.records ?? []
   const labels = records.map((item) => item.timestamp_utc ? item.timestamp_utc.slice(11, 19) : String(item.seq))
   const withGaps = (key: 'hr_bpm' | 'speed_mps' | 'cadence_rpm') => records.flatMap((item) => [
@@ -930,7 +839,7 @@ function ActivityDetailPage() {
   const speedOption = { tooltip: { trigger: 'axis', valueFormatter: (value: number | null) => { if (value == null) return 'brak'; const minutes = Math.floor(value); return `${minutes}:${String(Math.round((value - minutes) * 60)).padStart(2, '0')} /km` } }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } }, yAxis: { type: 'value', inverse: true, name: 'min/km', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } }, series: [{ type: 'line', name: 'Tempo', data: withGaps('speed_mps').map((value) => value == null || value <= 0 ? null : 1000 / value / 60), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: color('info') }, itemStyle: { color: color('info') } }] }
   const cadenceOption = { tooltip: { trigger: 'axis', valueFormatter: (value: number | null) => value == null ? 'brak' : `${number.format(value)} rpm` }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } }, yAxis: { type: 'value', name: 'rpm', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } }, series: [{ type: 'line', name: 'Kadencja', data: withGaps('cadence_rpm'), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: color('chart-violet') }, itemStyle: { color: color('chart-violet') } }] }
   if (loading) return <><PageHeader title="Szczegóły aktywności" subtitle="Wczytuję dane FIT…" /><Card><EmptyState title="Wczytuję trening…" text=" " /></Card></>
-  if (error || !data) return <><PageHeader title="Nie znaleziono aktywności" subtitle="Nie udało się wczytać szczegółów lokalnego treningu." /><ErrorState error={error ?? 'Brak danych'} retry={() => void load()} /><Link className="back-link" to="/activities">← Wróć do aktywności</Link></>
+  if (error || !data) return <><PageHeader title="Nie znaleziono aktywności" subtitle="Nie udało się wczytać szczegółów lokalnego treningu." /><ErrorState error={error ?? 'Brak danych'} retry={retry} /><Link className="back-link" to="/activities">← Wróć do aktywności</Link></>
   const activity = data.activity
   const fitData = data.fit
   const session = fitData.sessions.length === 1 ? fitData.sessions[0] : null
@@ -939,7 +848,7 @@ function ActivityDetailPage() {
     <PageHeader title={activity.activity_name || categoryName(activity.category)} subtitle={`${formatDate(activity.local_date)} · ${categoryName(activity.category)} · Garmin: ${activity.garmin_type || 'brak typu'}`} action={<Badge tone={fitData.status === 'decoded' ? 'green' : fitData.status === 'error' ? 'amber' : 'neutral'}>FIT: {fitData.status}</Badge>} />
     <div className="metric-grid detail-metrics"><MetricCard label="Dystans" value={session ? preciseDistance(session.distance_m) : '—'} note={session ? 'pojedyncza sesja FIT' : 'brak pojedynczej sesji'} icon="↗" /><MetricCard label="Czas aktywny" value={session ? preciseDuration(session.timer_s) : '—'} note={session ? 'czas timera FIT' : '—'} icon="◷" /><MetricCard label="Średnie tętno" value={session?.average_hr_bpm == null ? '—' : `${number.format(session.average_hr_bpm)} bpm`} note={session?.average_cadence_rpm == null ? (session?.max_hr_bpm == null ? 'brak maksimum' : `maks. ${number.format(session.max_hr_bpm)} bpm`) : `kadencja ${number.format(session.average_cadence_rpm)} rpm`} icon="♡" /><MetricCard label="Obciążenie Garmin" value={activity.training_load == null ? '—' : number.format(activity.training_load)} note="wartość z Garmin Connect" icon="⌁" /></div>
     {fitData.status !== 'decoded' && <Card className="fit-notice"><strong>Nie ma zdekodowanych danych FIT</strong><p>Status: {fitData.status}{fitData.reason ? ` · ${fitData.reason}` : ''}. Po synchronizacji lub imporcie FIT widok pokaże sesje, okrążenia i próbki.</p></Card>}
-    {fitData.status === 'decoded' && <div className="detail-grid"><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">PLIK FIT</p><h2>Tętno w czasie</h2></div><Badge>{fitData.record_count.toLocaleString('pl-PL')} próbek</Badge></div>{records.some((item) => item.hr_bpm != null) ? <EChartsReactCore echarts={echarts} option={hrOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek tętna" text="Aktywność nie zawiera wartości HR w rekordach FIT." />}</Card><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">PRĘDKOŚĆ</p><h2>Tempo z FIT</h2></div></div>{records.some((item) => item.speed_mps != null) ? <EChartsReactCore echarts={echarts} option={speedOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek prędkości" text="Ten typ aktywności może nie zawierać prędkości." />}</Card><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">KADENCJA</p><h2>Rytm biegu</h2></div></div>{records.some((item) => item.cadence_rpm != null) ? <EChartsReactCore echarts={echarts} option={cadenceOption} style={{ height: 250 }} notMerge /> : <EmptyState title="Brak próbek kadencji" text="Ten plik FIT nie zawiera danych kadencji." />}</Card><Card className="laps-card"><div className="panel-heading"><div><p className="eyebrow">OKRĄŻENIA</p><h2>Podział sesji FIT</h2></div><span className="muted small">{fitData.sessions.length} sesje · {fitData.laps.length} okrążenia</span></div>{fitData.sessions.length > 1 && <div className="table-scroll"><table><thead><tr><th>Sesja</th><th>Sport</th><th>Czas</th><th>Dystans</th><th>Śr. HR</th></tr></thead><tbody>{fitData.sessions.map((item) => <tr key={item.seq}><td>{item.seq}</td><td>{item.sport || '—'}</td><td>{preciseDuration(item.timer_s)}</td><td>{preciseDistance(item.distance_m)}</td><td>{item.average_hr_bpm == null ? '—' : number.format(item.average_hr_bpm)}</td></tr>)}</tbody></table></div>}{fitData.laps.length ? <div className="table-scroll"><table><thead><tr><th>Okrążenie</th><th>Czas</th><th>Dystans</th><th>Śr. HR</th><th>Maks. HR</th></tr></thead><tbody>{fitData.laps.map((lap) => <tr key={lap.seq}><td>{lap.seq}</td><td>{preciseDuration(lap.timer_s)}</td><td>{preciseDistance(lap.distance_m)}</td><td>{lap.average_hr_bpm == null ? '—' : number.format(lap.average_hr_bpm)}</td><td>{lap.max_hr_bpm == null ? '—' : number.format(lap.max_hr_bpm)}</td></tr>)}</tbody></table></div> : <EmptyState title="Brak okrążeń FIT" text="Plik może zawierać tylko podsumowanie sesji." />}</Card><Card className="fit-source-card"><div className="panel-heading"><div><p className="eyebrow">JAKOŚĆ DANYCH</p><h2>Źródła i luki</h2></div></div><p className="data-note">Odczyt FIT: {fitData.sampled ? `wyświetlono próbkę co ${fitData.sample_stride} rekordów` : 'wszystkie rekordy'}.</p>{fitData.gaps_count ? <p className="data-note">Wykryto {fitData.gaps_count} przerw dłuższych niż 10 s. Wykresy nie łączą tych fragmentów.</p> : <p className="data-note">Nie wykryto przerw dłuższych niż 10 s.</p>}{fitData.garmin_reported_zones && <div className="zone-tags">{Object.entries(fitData.garmin_reported_zones).map(([key, value]) => <span key={key}>{key.replace('_s', '').toUpperCase()} <b>{value == null ? '—' : preciseDuration(value)}</b></span>)}</div>}</Card></div>}
+    {fitData.status === 'decoded' && <div className="detail-grid"><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">PLIK FIT</p><h2>Tętno w czasie</h2></div><Badge>{fitData.record_count.toLocaleString('pl-PL')} próbek</Badge></div>{records.some((item) => item.hr_bpm != null) ? <ChartFrame option={hrOption} /> : <EmptyState title="Brak próbek tętna" text="Aktywność nie zawiera wartości HR w rekordach FIT." />}</Card><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">PRĘDKOŚĆ</p><h2>Tempo z FIT</h2></div></div>{records.some((item) => item.speed_mps != null) ? <ChartFrame option={speedOption} /> : <EmptyState title="Brak próbek prędkości" text="Ten typ aktywności może nie zawierać prędkości." />}</Card><Card className="detail-chart-card"><div className="panel-heading"><div><p className="eyebrow">KADENCJA</p><h2>Rytm biegu</h2></div></div>{records.some((item) => item.cadence_rpm != null) ? <ChartFrame option={cadenceOption} /> : <EmptyState title="Brak próbek kadencji" text="Ten plik FIT nie zawiera danych kadencji." />}</Card><Card className="laps-card"><div className="panel-heading"><div><p className="eyebrow">OKRĄŻENIA</p><h2>Podział sesji FIT</h2></div><span className="muted small">{fitData.sessions.length} sesje · {fitData.laps.length} okrążenia</span></div>{fitData.sessions.length > 1 && <div className="table-scroll"><table><thead><tr><th>Sesja</th><th>Sport</th><th>Czas</th><th>Dystans</th><th>Śr. HR</th></tr></thead><tbody>{fitData.sessions.map((item) => <tr key={item.seq}><td>{item.seq}</td><td>{item.sport || '—'}</td><td>{preciseDuration(item.timer_s)}</td><td>{preciseDistance(item.distance_m)}</td><td>{item.average_hr_bpm == null ? '—' : number.format(item.average_hr_bpm)}</td></tr>)}</tbody></table></div>}{fitData.laps.length ? <div className="table-scroll"><table><thead><tr><th>Okrążenie</th><th>Czas</th><th>Dystans</th><th>Śr. HR</th><th>Maks. HR</th></tr></thead><tbody>{fitData.laps.map((lap) => <tr key={lap.seq}><td>{lap.seq}</td><td>{preciseDuration(lap.timer_s)}</td><td>{preciseDistance(lap.distance_m)}</td><td>{lap.average_hr_bpm == null ? '—' : number.format(lap.average_hr_bpm)}</td><td>{lap.max_hr_bpm == null ? '—' : number.format(lap.max_hr_bpm)}</td></tr>)}</tbody></table></div> : <EmptyState title="Brak okrążeń FIT" text="Plik może zawierać tylko podsumowanie sesji." />}</Card><Card className="fit-source-card"><div className="panel-heading"><div><p className="eyebrow">JAKOŚĆ DANYCH</p><h2>Źródła i luki</h2></div></div><p className="data-note">Odczyt FIT: {fitData.sampled ? `wyświetlono próbkę co ${fitData.sample_stride} rekordów` : 'wszystkie rekordy'}.</p>{fitData.gaps_count ? <p className="data-note">Wykryto {fitData.gaps_count} przerw dłuższych niż 10 s. Wykresy nie łączą tych fragmentów.</p> : <p className="data-note">Nie wykryto przerw dłuższych niż 10 s.</p>}{fitData.garmin_reported_zones && <div className="zone-tags">{Object.entries(fitData.garmin_reported_zones).map(([key, value]) => <span key={key}>{key.replace('_s', '').toUpperCase()} <b>{value == null ? '—' : preciseDuration(value)}</b></span>)}</div>}</Card></div>}
     <FeedbackPanel activityId={activity.activity_id} />
   </>
 }
