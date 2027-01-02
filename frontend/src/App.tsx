@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, categoryName, distance, duration, formatDate, number, preciseDistance, preciseDuration } from './api'
 import type { Activity, EfficiencyScope, RecoveryMetric, Settings, SyncStatus, TrainingGoal, ZoneActivity, ZoneSnapshot } from './api'
 import { Badge, Button, Card, EmptyState, ErrorState, MetricCard, PageHeader } from './components/ui'
@@ -26,7 +26,7 @@ function recentRange(days: number) {
   return [localDate(start), localDate(end)]
 }
 function ActivityLink({ item, compact = false }: { item: Activity; compact?: boolean }) {
-  return <Link className={`activity-link ${compact ? 'compact' : ''}`} to={`/activities/${encodeURIComponent(item.activity_id)}`}>
+  return <Link className={`activity-link ${compact ? 'compact' : ''}`} to={`/trening/aktywnosci/${encodeURIComponent(item.activity_id)}`}>
     <span className="activity-type-icon">{item.category.startsWith('running') ? '↗' : item.category === 'crossfit' ? '✳' : '◷'}</span>
     <span className="activity-link-main"><strong>{item.activity_name || categoryName(item.category)}</strong><small>{formatDate(item.local_date)} <span>·</span> {categoryName(item.category)}</small></span>
     <span className="activity-link-stat">{distance(item.distance_m)}<small>{duration(item.timer_s)}</small></span>
@@ -123,7 +123,7 @@ function DashboardPage() {
         })}
       </div>
       <SyncPanel onFinished={retry} />
-      <Card className="recent-card"><div className="panel-heading"><div><p className="eyebrow">OSTATNIE AKTYWNOŚCI</p><h2>Ostatnie treningi</h2></div><Link className="text-link" to="/activities">Wszystkie →</Link></div>{dashboard?.recent.length ? <div className="recent-list">{dashboard.recent.map((item) => <ActivityLink item={item} key={item.activity_id} compact />)}</div> : <EmptyState title={loading ? 'Wczytuję aktywności…' : error ? 'Nie udało się wczytać aktywności' : 'Nie ma jeszcze aktywności'} text={loading ? ' ' : error ? 'Spróbuj ponownie później.' : 'Po synchronizacji pojawią się tutaj treningi.'} />}</Card>
+      <Card className="recent-card"><div className="panel-heading"><div><p className="eyebrow">OSTATNIE AKTYWNOŚCI</p><h2>Ostatnie treningi</h2></div><Link className="text-link" to="/trening/aktywnosci">Wszystkie →</Link></div>{dashboard?.recent.length ? <div className="recent-list">{dashboard.recent.map((item) => <ActivityLink item={item} key={item.activity_id} compact />)}</div> : <EmptyState title={loading ? 'Wczytuję aktywności…' : error ? 'Nie udało się wczytać aktywności' : 'Nie ma jeszcze aktywności'} text={loading ? ' ' : error ? 'Spróbuj ponownie później.' : 'Po synchronizacji pojawią się tutaj treningi.'} />}</Card>
       <Card className="category-card"><div className="panel-heading"><div><p className="eyebrow">RODZAJE</p><h2>Podział aktywności</h2></div></div>{dashboard?.categories.length ? <div className="category-list">{dashboard.categories.map((item, index) => <div className="category-row" key={item.category}><span className={`category-dot category-dot-${index % 4}`} /><span className="category-name">{categoryName(item.category)}</span><div className="category-bar"><i style={{ width: `${dashboard.summary.activities ? item.activities / dashboard.summary.activities * 100 : 0}%` }} /></div><strong>{item.activities}</strong></div>)}</div> : <EmptyState title={loading ? 'Wczytuję podział…' : 'Brak kategorii'} text="" />}</Card>
       <GoalPanel key={dashboard?.goal.goal?.updated_utc ?? dashboard?.goal.status ?? 'goal-loading'} goal={dashboard?.goal.goal ?? null} onSaved={retry} />
     </div>
@@ -339,7 +339,7 @@ function EfficiencyPage() {
           {sessions.length
             ? <div className="table-scroll"><table><thead><tr><th>Data</th><th>Typ</th><th>Dystans [km]</th><th>Czas ruchu</th><th>{unit === 'kmh' ? 'Prędkość [km/h]' : 'Tempo [min/km]'}</th><th>Średnie tętno [bpm]</th><th>Wskaźnik efektywności</th><th>Uwzględniona w wyniku</th><th>Powód wykluczenia</th></tr></thead>
               <tbody>{sessions.map((item) => <tr key={item.activity_id}>
-                <td><Link to={`/activities/${item.activity_id}`}>{formatDate(item.local_date)}</Link></td>
+                <td><Link to={`/trening/aktywnosci/${item.activity_id}`}>{formatDate(item.local_date)}</Link></td>
                 <td>{SESSION_TYPE[item.scope] ?? item.scope}</td>
                 <td>{item.distance_km == null ? '—' : number.format(item.distance_km)}</td>
                 <td>{item.moving_s == null ? '—' : preciseDuration(item.moving_s)}</td>
@@ -445,7 +445,7 @@ function DecouplingPage() {
           {sessions.length
             ? <div className="table-scroll"><table><thead><tr><th>Data</th><th>Typ</th><th>Czas ruchu</th><th>Próbki</th><th>Efektywność 1. połowy</th><th>Efektywność 2. połowy</th><th>Dekuplaż [%]</th><th>Uwzględniona w wyniku</th><th>Powód wykluczenia</th></tr></thead>
               <tbody>{sessions.map((item) => <tr key={item.activity_id}>
-                <td><Link to={`/activities/${item.activity_id}`}>{formatDate(item.local_date)}</Link></td>
+                <td><Link to={`/trening/aktywnosci/${item.activity_id}`}>{formatDate(item.local_date)}</Link></td>
                 <td>{SESSION_TYPE[item.scope] ?? item.scope}</td>
                 <td>{item.moving_s == null ? '—' : preciseDuration(item.moving_s)}</td>
                 <td>{number.format(item.samples)}</td>
@@ -681,8 +681,8 @@ function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
         <ZoneBandsChart items={history} />
         {history.length ? <div className="table-scroll"><table><thead><tr><th>Data</th><th>Aktywność</th><th>Konfiguracja</th><th>Pokrycie FIT</th><th>Flagi jakości</th></tr></thead><tbody>
           {history.map((item) => <tr key={item.activity_id}>
-            <td><Link className="zone-link" to={`/activities/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)}</Link></td>
-            <td><Link className="zone-link" to={`/activities/${encodeURIComponent(item.activity_id)}`}>{categoryName(item.category)}</Link><span className="muted small zone-reason"> sport strefowy: {ZONE_SPORT_LABEL[item.zone_sport] ?? item.zone_sport}</span></td>
+            <td><Link className="zone-link" to={`/trening/aktywnosci/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)}</Link></td>
+            <td><Link className="zone-link" to={`/trening/aktywnosci/${encodeURIComponent(item.activity_id)}`}>{categoryName(item.category)}</Link><span className="muted small zone-reason"> sport strefowy: {ZONE_SPORT_LABEL[item.zone_sport] ?? item.zone_sport}</span></td>
             <td>{item.zone_reference.status === 'observed_snapshot' ? ZONE_REFERENCE_LABEL.observed_snapshot : 'brak obowiązującej konfiguracji'}<span className="muted small zone-reason">{zoneReasonText(item.zone_reference.reason)}</span></td>
             <td>{item.fit_estimate.coverage_pct == null ? '—' : `${number.format(item.fit_estimate.coverage_pct)} %`}<span className="muted small zone-reason">{item.fit_estimate.coverage_pct == null ? zoneReasonText(item.fit_estimate.reason) : ''}</span></td>
             <td>{item.quality_flags.length ? item.quality_flags.map((code) => ZONE_FLAG_LABEL[code] ?? code).join(', ') : 'brak'}</td>
@@ -760,9 +760,9 @@ function ZoneBandsChart({ items }: { items: ZoneActivity[] }) {
     <p className="data-note"><b>Granice stref</b> {reference ? ZONE_SECONDS.map(([, label], index) => `${label.replace('Strefa ', 'Z')} ${zoneBounds(reference, index)}`).join(' · ') : 'nieznane: brak konfiguracji w czasie aktywności'}</p>
     <div className="zone-time-chart" style={{ height }}>
       <div className="zone-time-labels" style={{ paddingTop: ZONE_GRID_TOP, paddingBottom: ZONE_GRID_BOTTOM }}>
-        {labelled.map((item) => <Link key={item.activity_id} className="zone-link zone-time-label" style={{ height: ZONE_ROW_PX }} to={`/activities/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)} · {categoryName(item.category)}</Link>)}
+        {labelled.map((item) => <Link key={item.activity_id} className="zone-link zone-time-label" style={{ height: ZONE_ROW_PX }} to={`/trening/aktywnosci/${encodeURIComponent(item.activity_id)}`}>{formatDate(item.local_date)} · {categoryName(item.category)}</Link>)}
       </div>
-      <ChartFrame option={option} height={height} onEvents={{ click: (params: unknown) => navigate(`/activities/${encodeURIComponent(rows[(params as { dataIndex: number }).dataIndex].activity_id)}`) }} />
+      <ChartFrame option={option} height={height} onEvents={{ click: (params: unknown) => navigate(`/trening/aktywnosci/${encodeURIComponent(rows[(params as { dataIndex: number }).dataIndex].activity_id)}`) }} />
     </div>
     <p className="muted small">Kliknij pozycję legendy, aby włączyć lub wyłączyć strefę. Kliknij datę, typ lub słupek, aby otworzyć aktywność.</p>
   </div>
@@ -839,12 +839,12 @@ function ActivityDetailPage() {
   const speedOption = { tooltip: { trigger: 'axis', valueFormatter: (value: number | null) => { if (value == null) return 'brak'; const minutes = Math.floor(value); return `${minutes}:${String(Math.round((value - minutes) * 60)).padStart(2, '0')} /km` } }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } }, yAxis: { type: 'value', name: 'min/km', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } }, series: [{ type: 'line', name: 'Tempo', data: withGaps('speed_mps').map((value) => value == null || value <= 0 ? null : 1000 / value / 60), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: color('info') }, itemStyle: { color: color('info') } }] }
   const cadenceOption = { tooltip: { trigger: 'axis', valueFormatter: (value: number | null) => value == null ? 'brak' : `${number.format(value)} rpm` }, grid: { top: 16, left: 42, right: 15, bottom: 28 }, xAxis: { type: 'category', data: expandedLabels, axisLabel: { color: color('text-muted'), fontSize: 12, hideOverlap: true } }, yAxis: { type: 'value', name: 'rpm', axisLabel: { color: color('text-muted'), fontSize: 12 }, splitLine: { lineStyle: { color: color('border-soft') } } }, series: [{ type: 'line', name: 'Kadencja', data: withGaps('cadence_rpm'), showSymbol: false, connectNulls: false, lineStyle: { width: 2, color: color('chart-violet') }, itemStyle: { color: color('chart-violet') } }] }
   if (loading) return <><PageHeader title="Szczegóły aktywności" subtitle="Wczytuję dane FIT…" /><Card><EmptyState title="Wczytuję trening…" text=" " /></Card></>
-  if (error || !data) return <><PageHeader title="Nie znaleziono aktywności" subtitle="Nie udało się wczytać szczegółów lokalnego treningu." /><ErrorState error={error ?? 'Brak danych'} retry={retry} /><Link className="back-link" to="/activities">← Wróć do aktywności</Link></>
+  if (error || !data) return <><PageHeader title="Nie znaleziono aktywności" subtitle="Nie udało się wczytać szczegółów lokalnego treningu." /><ErrorState error={error ?? 'Brak danych'} retry={retry} /><Link className="back-link" to="/trening/aktywnosci">← Wróć do aktywności</Link></>
   const activity = data.activity
   const fitData = data.fit
   const session = fitData.sessions.length === 1 ? fitData.sessions[0] : null
   return <>
-    <Link className="back-link" to="/activities">← Wszystkie aktywności</Link>
+    <Link className="back-link" to="/trening/aktywnosci">← Wszystkie aktywności</Link>
     <PageHeader title={activity.activity_name || categoryName(activity.category)} subtitle={`${formatDate(activity.local_date)} · ${categoryName(activity.category)} · Garmin: ${activity.garmin_type || 'brak typu'}`} action={<Badge tone={fitData.status === 'decoded' ? 'green' : fitData.status === 'error' ? 'amber' : 'neutral'}>FIT: {fitData.status}</Badge>} />
     <div className="metric-grid detail-metrics"><MetricCard label="Dystans" value={session ? preciseDistance(session.distance_m) : '—'} note={session ? 'pojedyncza sesja FIT' : 'brak pojedynczej sesji'} icon="↗" /><MetricCard label="Czas aktywny" value={session ? preciseDuration(session.timer_s) : '—'} note={session ? 'czas timera FIT' : '—'} icon="◷" /><MetricCard label="Średnie tętno" value={session?.average_hr_bpm == null ? '—' : `${number.format(session.average_hr_bpm)} bpm`} note={session?.average_cadence_rpm == null ? (session?.max_hr_bpm == null ? 'brak maksimum' : `maks. ${number.format(session.max_hr_bpm)} bpm`) : `kadencja ${number.format(session.average_cadence_rpm)} rpm`} icon="♡" /><MetricCard label="Obciążenie Garmin" value={activity.training_load == null ? '—' : number.format(activity.training_load)} note="wartość z Garmin Connect" icon="⌁" /></div>
     {fitData.status !== 'decoded' && <Card className="fit-notice"><strong>Nie ma zdekodowanych danych FIT</strong><p>Status: {fitData.status}{fitData.reason ? ` · ${fitData.reason}` : ''}. Po synchronizacji lub imporcie FIT widok pokaże sesje, okrążenia i próbki.</p></Card>}
@@ -904,36 +904,46 @@ function SettingsPage() {
 }
 function SettingRow({ label, value, good }: { label: string; value: string; good?: boolean }) { return <div className="setting-row"><span>{label}</span><span className="setting-value"><i className={good ? 'setting-dot good' : 'setting-dot'} />{value}</span></div> }
 
-const MOBILE_MORE_LINKS = [
-  { to: '/load', label: 'Obciążenie', icon: '⌁' },
-  { to: '/efficiency', label: 'Efektywność', icon: '⇢' },
-  { to: '/decoupling', label: 'Dekuplaż', icon: '◐' },
-  { to: '/recovery', label: 'Regeneracja', icon: '♥' },
-]
+const TRAINING_TABS: [string, string][] = [['/trening/aktywnosci', 'Aktywności'], ['/trening/plan', 'Plan']]
+const ANALYSIS_TABS: [string, string][] = [['/analiza/obciazenie', 'Obciążenie'], ['/analiza/efektywnosc', 'Efektywność'], ['/analiza/dekuplaz', 'Dekuplaż']]
 
-function MobileNav() {
-  const [moreOpen, setMoreOpen] = useState(false)
-  const location = useLocation()
-  const moreActive = MOBILE_MORE_LINKS.some(item => location.pathname.startsWith(item.to))
+function SectionTabs({ tabs }: { tabs: [string, string][] }) {
   return <>
-    {moreOpen && <div className="mobile-more-sheet" role="dialog" aria-label="Więcej sekcji">
-      <button type="button" className="mobile-more-backdrop" aria-label="Zamknij" onClick={() => setMoreOpen(false)} />
-      <div className="mobile-more-panel">
-        {MOBILE_MORE_LINKS.map(item => <NavLink key={item.to} to={item.to} onClick={() => setMoreOpen(false)} className={({ isActive }) => isActive ? 'active' : ''}><span>{item.icon}</span>{item.label}</NavLink>)}
-      </div>
-    </div>}
-    <nav className="mobile-nav" aria-label="Główna nawigacja">
-      <NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''} onClick={() => setMoreOpen(false)}><span>▦</span>Przegląd</NavLink>
-      <NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''} onClick={() => setMoreOpen(false)}><span>◷</span>Aktywności</NavLink>
-      <NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''} onClick={() => setMoreOpen(false)}><span>▤</span>Plan</NavLink>
-      <button type="button" className={`mobile-more-button ${moreActive ? 'active' : ''}`} aria-expanded={moreOpen} onClick={() => setMoreOpen(open => !open)}><span>≡</span>Więcej</button>
-      <NavLink to="/settings" className={({ isActive }) => isActive ? 'active' : ''} onClick={() => setMoreOpen(false)}><span>⚙</span>Ustawienia</NavLink>
+    <nav className="section-tabs" aria-label="Podsekcje">
+      {tabs.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => isActive ? 'active' : ''}>{label}</NavLink>)}
     </nav>
+    <Outlet />
   </>
 }
 
+function RedirectTo({ to }: { to: string }) {
+  const { search, hash } = useLocation()
+  return <Navigate to={`${to}${search}${hash}`} replace />
+}
+
+function ActivityRedirect() {
+  const { activityId = '' } = useParams()
+  return <RedirectTo to={`/trening/aktywnosci/${encodeURIComponent(activityId)}`} />
+}
+
+function MobileNav() {
+  return <nav className="mobile-nav" aria-label="Główna nawigacja">
+    <NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink>
+    <NavLink to="/trening" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Trening</NavLink>
+    <NavLink to="/zdrowie" className={({ isActive }) => isActive ? 'active' : ''}><span>♥</span>Zdrowie</NavLink>
+    <NavLink to="/analiza" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Analiza</NavLink>
+    <NavLink to="/settings" className={({ isActive }) => isActive ? 'active' : ''}><span>⚙</span>Ustawienia</NavLink>
+  </nav>
+}
+
 function AppLayout() {
-  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink><NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Plan treningowy</NavLink><NavLink to="/load" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Obciążenie</NavLink><NavLink to="/efficiency" className={({ isActive }) => isActive ? 'active' : ''}><span>⇢</span>Efektywność</NavLink><NavLink to="/decoupling" className={({ isActive }) => isActive ? 'active' : ''}><span>◐</span>Dekuplaż</NavLink><NavLink to="/recovery" className={({ isActive }) => isActive ? 'active' : ''}><span>♥</span>Regeneracja</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/load" element={<LoadPage />} /><Route path="/efficiency" element={<EfficiencyPage />} /><Route path="/decoupling" element={<DecouplingPage />} /><Route path="/recovery" element={<RecoveryPage />} /><Route path="/plan" element={<Suspense fallback={<PageHeader title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><PageHeader title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub</span><span>Dane zostają na tym komputerze</span></footer></main><MobileNav /></div>
+  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/trening" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Trening</NavLink><NavLink to="/zdrowie" className={({ isActive }) => isActive ? 'active' : ''}><span>♥</span>Zdrowie</NavLink><NavLink to="/analiza" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Analiza</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link></div><Routes><Route path="/" element={<DashboardPage />} />
+<Route path="/trening" element={<SectionTabs tabs={TRAINING_TABS} />}><Route index element={<Navigate to="/trening/aktywnosci" replace />} /><Route path="aktywnosci" element={<ActivitiesPage />} /><Route path="aktywnosci/:activityId" element={<ActivityDetailPage />} /><Route path="plan" element={<Suspense fallback={<PageHeader title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /></Route>
+<Route path="/zdrowie" element={<RecoveryPage />} />
+<Route path="/analiza" element={<SectionTabs tabs={ANALYSIS_TABS} />}><Route index element={<Navigate to="/analiza/obciazenie" replace />} /><Route path="obciazenie" element={<LoadPage />} /><Route path="efektywnosc" element={<EfficiencyPage />} /><Route path="dekuplaz" element={<DecouplingPage />} /></Route>
+<Route path="/settings" element={<SettingsPage />} />
+<Route path="/activities" element={<RedirectTo to="/trening/aktywnosci" />} /><Route path="/activities/:activityId" element={<ActivityRedirect />} /><Route path="/plan" element={<RedirectTo to="/trening/plan" />} /><Route path="/load" element={<RedirectTo to="/analiza/obciazenie" />} /><Route path="/efficiency" element={<RedirectTo to="/analiza/efektywnosc" />} /><Route path="/decoupling" element={<RedirectTo to="/analiza/dekuplaz" />} /><Route path="/recovery" element={<RedirectTo to="/zdrowie" />} />
+<Route path="*" element={<><PageHeader title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub</span><span>Dane zostają na tym komputerze</span></footer></main><MobileNav /></div>
 }
 
 function App() { return <BrowserRouter><AppLayout /></BrowserRouter> }
