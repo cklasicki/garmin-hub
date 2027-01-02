@@ -6,7 +6,7 @@ import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import EChartsReactCore from 'echarts-for-react/lib/core'
-import { BrowserRouter, Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, categoryName, distance, duration, formatDate, number, preciseDistance, preciseDuration } from './api'
 import type { Activity, ActivityDetail, ActivityPage, Dashboard, DecouplingReport, EfficiencyReport, EfficiencyScope, RecoveryDashboard, RecoveryMetric, LoadReport, Settings, SyncStatus, TrainingGoal, ZoneActivity, ZoneQuality, ZoneSnapshot } from './api'
 import { Badge, Button, Card } from './components/ui'
@@ -1008,8 +1008,36 @@ function SettingsPage() {
 }
 function SettingRow({ label, value, good }: { label: string; value: string; good?: boolean }) { return <div className="setting-row"><span>{label}</span><span className="setting-value"><i className={good ? 'setting-dot good' : 'setting-dot'} />{value}</span></div> }
 
+const MOBILE_MORE_LINKS = [
+  { to: '/load', label: 'Obciążenie', icon: '⌁' },
+  { to: '/efficiency', label: 'Efektywność', icon: '⇢' },
+  { to: '/decoupling', label: 'Dekuplaż', icon: '◐' },
+  { to: '/recovery', label: 'Regeneracja', icon: '♥' },
+]
+
+function MobileNav() {
+  const [moreOpen, setMoreOpen] = useState(false)
+  const location = useLocation()
+  const moreActive = MOBILE_MORE_LINKS.some(item => location.pathname.startsWith(item.to))
+  return <>
+    {moreOpen && <div className="mobile-more-sheet" role="dialog" aria-label="Więcej sekcji">
+      <button type="button" className="mobile-more-backdrop" aria-label="Zamknij" onClick={() => setMoreOpen(false)} />
+      <div className="mobile-more-panel">
+        {MOBILE_MORE_LINKS.map(item => <NavLink key={item.to} to={item.to} onClick={() => setMoreOpen(false)} className={({ isActive }) => isActive ? 'active' : ''}><span>{item.icon}</span>{item.label}</NavLink>)}
+      </div>
+    </div>}
+    <nav className="mobile-nav" aria-label="Główna nawigacja">
+      <NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''} onClick={() => setMoreOpen(false)}><span>▦</span>Przegląd</NavLink>
+      <NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''} onClick={() => setMoreOpen(false)}><span>◷</span>Aktywności</NavLink>
+      <NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''} onClick={() => setMoreOpen(false)}><span>▤</span>Plan</NavLink>
+      <button type="button" className={`mobile-more-button ${moreActive ? 'active' : ''}`} aria-expanded={moreOpen} onClick={() => setMoreOpen(open => !open)}><span>≡</span>Więcej</button>
+      <NavLink to="/settings" className={({ isActive }) => isActive ? 'active' : ''} onClick={() => setMoreOpen(false)}><span>⚙</span>Ustawienia</NavLink>
+    </nav>
+  </>
+}
+
 function AppLayout() {
-  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink><NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Plan treningowy</NavLink><NavLink to="/load" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Obciążenie</NavLink><NavLink to="/efficiency" className={({ isActive }) => isActive ? 'active' : ''}><span>⇢</span>Efektywność</NavLink><NavLink to="/decoupling" className={({ isActive }) => isActive ? 'active' : ''}><span>◐</span>Dekuplaż</NavLink><NavLink to="/recovery" className={({ isActive }) => isActive ? 'active' : ''}><span>♥</span>Regeneracja</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><span className="mobile-actions"><NavLink to="/plan">Plan</NavLink><NavLink to="/settings">⚙</NavLink></span></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/load" element={<LoadPage />} /><Route path="/efficiency" element={<EfficiencyPage />} /><Route path="/decoupling" element={<DecouplingPage />} /><Route path="/recovery" element={<RecoveryPage />} /><Route path="/plan" element={<Suspense fallback={<Header title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><Header title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub</span><span>Dane zostają na tym komputerze</span></footer></main></div>
+  return <div className="app-layout"><aside className="sidebar"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link><p className="nav-caption">TRENING</p><nav className="main-nav"><NavLink to="/" end className={({ isActive }) => isActive ? 'active' : ''}><span>▦</span>Przegląd</NavLink><NavLink to="/activities" className={({ isActive }) => isActive ? 'active' : ''}><span>◷</span>Aktywności</NavLink><NavLink to="/plan" className={({ isActive }) => isActive ? 'active' : ''}><span>▤</span>Plan treningowy</NavLink><NavLink to="/load" className={({ isActive }) => isActive ? 'active' : ''}><span>⌁</span>Obciążenie</NavLink><NavLink to="/efficiency" className={({ isActive }) => isActive ? 'active' : ''}><span>⇢</span>Efektywność</NavLink><NavLink to="/decoupling" className={({ isActive }) => isActive ? 'active' : ''}><span>◐</span>Dekuplaż</NavLink><NavLink to="/recovery" className={({ isActive }) => isActive ? 'active' : ''}><span>♥</span>Regeneracja</NavLink></nav><div className="sidebar-bottom"><div className="privacy-tag"><span className="status-pulse" /><span><b>Dane lokalne</b><small>nic nie opuszcza komputera</small></span></div><NavLink to="/settings" className={({ isActive }) => `settings-link ${isActive ? 'active' : ''}`}><span>⚙</span>Ustawienia</NavLink></div></aside><main className="main-content"><div className="mobile-brand"><Link to="/" className="brand"><span className="brand-mark">G</span><span>Garmin <b>Hub</b></span></Link></div><Routes><Route path="/" element={<DashboardPage />} /><Route path="/activities" element={<ActivitiesPage />} /><Route path="/activities/:activityId" element={<ActivityDetailPage />} /><Route path="/load" element={<LoadPage />} /><Route path="/efficiency" element={<EfficiencyPage />} /><Route path="/decoupling" element={<DecouplingPage />} /><Route path="/recovery" element={<RecoveryPage />} /><Route path="/plan" element={<Suspense fallback={<Header title="Plan treningowy" subtitle="Wczytuję kalendarz i ustawienia…" />}><TrainingPage /></Suspense>} /><Route path="/settings" element={<SettingsPage />} /><Route path="*" element={<><Header title="Nie znaleziono strony" subtitle="Ten widok nie istnieje." /><Link className="text-link" to="/">Wróć do przeglądu →</Link></>} /></Routes><footer className="footer"><span>Garmin Training Data Hub</span><span>Dane zostają na tym komputerze</span></footer></main><MobileNav /></div>
 }
 
 function App() { return <BrowserRouter><AppLayout /></BrowserRouter> }
