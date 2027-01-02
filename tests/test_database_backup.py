@@ -37,7 +37,7 @@ class DatabaseBackupTests(unittest.TestCase):
         report = backup_database(self.store)
         backup = Path(report["path"])
         self.assertEqual(report["status"], "complete")
-        self.assertEqual(report["schema_version"], 6)
+        self.assertEqual(report["schema_version"], 7)
         self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
 
         with connection(self.store) as db, db:

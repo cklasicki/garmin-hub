@@ -75,7 +75,7 @@ class WebApiTests(unittest.TestCase):
         response = self.get("/api/v1/status")
         self.assertEqual(response.status_code, 200)
         status = response.json()
-        self.assertEqual(status["schema_version"], 6)
+        self.assertEqual(status["schema_version"], 7)
         self.assertEqual(status["total"], 0)
         self.assertIn("classification", status)
 

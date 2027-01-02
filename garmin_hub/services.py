@@ -12,6 +12,8 @@ from datetime import date
 from .activity_store import ActivityStore
 from .dashboard_data import activity_detail, activity_page, dashboard_data
 from .ai_export import export_chatgpt, validate_saved
+from .context_schema_v2 import DEFAULT_MAX_CHARS
+from .context_v2 import export_context_v2, validate_saved_v2
 from .database import database_status, import_cache
 from .fit_analytics import fit_laps, fit_status, fit_summary, import_fit
 from .load_analytics import load_report
@@ -140,6 +142,13 @@ class HubServices:
 
     def validate_training_context(self) -> dict:
         return validate_saved(self.store)
+
+    def training_context_v2(self, days: int = 30, end: date | None = None,
+                            max_chars: int = DEFAULT_MAX_CHARS) -> dict:
+        return export_context_v2(self.store, days=days, end=end, max_chars=max_chars)
+
+    def validate_training_context_v2(self) -> dict:
+        return validate_saved_v2(self.store)
 
     def dashboard(self, start: date, end: date) -> dict:
         return dashboard_data(self.store, start, end)

@@ -23,6 +23,17 @@ from test_training_analytics import Client, profile
 from test_recovery import FakeHealth
 
 END=date(2026,1,7)
+DATE_KEYS={"fetched_date_utc","captured_date_utc","last_recovery_run_date_utc"}
+
+
+def _normalize_golden(value):
+    """Wall-clock dates (fetch times) and the package version vary; everything else is fixed."""
+    if isinstance(value,dict):
+        return {k:("<date>" if k in DATE_KEYS and v is not None else "<version>" if k=="hub_version"
+                   else _normalize_golden(v)) for k,v in value.items()}
+    if isinstance(value,list):
+        return [_normalize_golden(v) for v in value]
+    return value
 
 
 class ExportTests(unittest.TestCase):
@@ -130,8 +141,17 @@ class ExportTests(unittest.TestCase):
             from garmin_hub.cli import main
             for _ in range(2):
                 self.assertEqual(main(["export","--data-dir",str(self.store.root),"chatgpt",
-                                      "--days","7","--end-date",END.isoformat()]),0)
-            self.assertEqual(main(["export","--data-dir",str(self.store.root),"validate"]),0)
+                                      "--context-version","1","--days","7","--end-date",END.isoformat()]),0)
+            self.assertEqual(main(["export","--data-dir",str(self.store.root),"validate",
+                                   "--context-version","1"]),0)
+
+    def test_v1_output_matches_golden_contract(self):
+        """Regression guard: v1 (schema_version 1) must stay byte-for-byte equivalent in content."""
+        self.populate()
+        result=export_chatgpt(self.store,7,END)
+        data=json.loads(Path(result["path"]).read_text())
+        expected=json.loads((Path(__file__).parent/"fixtures"/"ai_export_v1_expected.json").read_text())
+        self.assertEqual(_normalize_golden(data),expected)
 
     def test_symlink_export_refused(self):
         import_cache(self.store)

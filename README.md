@@ -54,8 +54,11 @@ git pull --ff-only
 ./garmin-hub export validate
 ```
 
+Domyślnie powstaje kontrakt v2 (`training-context-v2.json`, patrz `docs/AI_EXPORT.md`).
+Poprzedni kontrakt: `export chatgpt --context-version 1` (`training-context.json`).
+
 Plik powstaje w prywatnym katalogu:
-`~/.local/share/garmin-training-data-hub/exports/training-context.json`
+`~/.local/share/garmin-training-data-hub/exports/training-context-v2.json`
 (uprawnienia 600, katalog 700). Nie wymaga sieci ani ponownego pobrania FIT.
 Nie przesyłamy danych automatycznie. Po przejrzeniu pliku możesz go załączyć
 do własnej rozmowy ChatGPT. W WSL otwórz katalog przez:
