@@ -799,7 +799,7 @@ function ZonesSection({ refreshToken }: { refreshToken: string | null }) {
           const points = item.rest_vs_fit.difference_pct_points ?? {}
           return <div className="zone-block" key={item.activity_id}>
             <div className="zone-block-head"><strong>{formatDate(item.local_date)} · {categoryName(item.category)}</strong><span className="muted small">pokrycie próbkami {item.fit_estimate.coverage_pct == null ? '—' : `${number.format(item.fit_estimate.coverage_pct)} %`}</span></div>
-            <div className="zone-values">{ZONE_SECONDS.map(([key, label]) => <span key={key}><b>{label}</b> {signedSeconds(diff[key] ?? 0)} ({signedPoints(points[key] ?? 0)})</span>)}</div>
+            <div className="zone-values">{ZONE_SECONDS.map(([key, label]) => { const seconds = diff[key]; const pp = points[key]; return <span key={key}><b>{label}</b> {seconds == null ? '—' : signedSeconds(seconds)} ({pp == null ? '—' : signedPoints(pp)})</span> })}</div>
             <p className="zone-reason">Niepewność ({item.rest_vs_fit.uncertainty.level === 'high' ? 'wysoka' : 'średnia'}): {zoneReasonsText(item.rest_vs_fit.uncertainty.reasons)}</p>
           </div>
         })}</div> : <EmptyState title={loading ? 'Liczę porównania…' : 'Brak porównań REST vs FIT'} text={loading ? ' ' : 'Potrzebne są próbki tętna FIT oraz czasy Garmin w konfiguracji zaobserwowanej w czasie aktywności.'} />}
