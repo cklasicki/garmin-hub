@@ -1,0 +1,15 @@
+Propozycja struktury dwóch tygodni.
+
+```json
+{
+  "missing": ["profil: liczba sesji w tygodniu"],
+  "weeks": [
+    {"week": 1, "goal": "Budowanie bazy tlenowej", "load": "umiarkowane", "rest_days": 2},
+    {"week": 2, "goal": "Stabilizacja obciążenia", "load": "umiarkowane", "rest_days": 2}
+  ],
+  "rationale": "Cykl meso z planem p0001 obejmuje dwa pierwsze tygodnie okresu.",
+  "risks": ["Liczba sesji nie jest ustawiona; plan wymaga potwierdzenia."],
+  "refusal": null,
+  "refs": ["p0001"]
+}
+```

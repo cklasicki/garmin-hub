@@ -21,7 +21,7 @@ garmin-hub = "garmin_hub.cli:main"
 include = ["garmin_hub*"]
 
 [tool.setuptools.package-data]
-garmin_hub = ["prompt_templates/*.txt", "prompt_templates/*.json"]
+garmin_hub = ["prompt_templates/*.txt", "prompt_templates/*.json", "prompt_schemas/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

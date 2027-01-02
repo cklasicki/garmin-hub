@@ -1,0 +1,12 @@
+Przegląd okresu z danych syntetycznych.
+
+```json
+{
+  "missing": [],
+  "summary": "W okresie zapisano dwie aktywności, jedną z pełnym obciążeniem.",
+  "observations": ["Aktywność a0001 ma obciążenie 50 i feedback z RPE 6 (pole feedback)."],
+  "questions": ["Czy druga aktywność była treningiem siłowym bez pomiaru obciążenia?"],
+  "refusal": null,
+  "refs": ["a0001", "a0002"]
+}
+```

@@ -1,0 +1,17 @@
+Propozycja na najbliższy dzień, oparta na danych z bloku KONTEKST.
+
+```json
+{
+  "missing": ["feedback dla aktywności a0002"],
+  "proposal": {
+    "discipline": "running",
+    "duration_min": 40,
+    "description": "Spokojny bieg w strefie 2, bez interwałów.",
+    "intensity": "łatwa, zgodnie z ostatnim RPE"
+  },
+  "rationale": "Ostatni trening ma obciążenie 50 i RPE 6 (aktywność a0001).",
+  "risks": ["Brak danych o snie uniemożliwia ocenę regeneracji."],
+  "refusal": null,
+  "refs": ["a0001"]
+}
+```

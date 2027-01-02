@@ -1,0 +1,18 @@
+Propozycja dostosowania najbliższego treningu.
+
+```json
+{
+  "missing": [],
+  "proposal": [
+    {
+      "target": "aktywność a0001",
+      "change": "Skrócić czas o 10 minut",
+      "reason": "Umiarkowane RPE w feedbacku."
+    }
+  ],
+  "rationale": "Feedback z RPE 6, zmęczenie 3 i brak bólu (pole pain: 0).",
+  "signals": ["Brak sygnałów bólu; zmęczenie w normie."],
+  "refusal": null,
+  "refs": ["a0001"]
+}
+```

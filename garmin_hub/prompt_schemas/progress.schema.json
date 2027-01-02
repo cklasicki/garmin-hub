@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Odpowiedź modelu: progress",
+  "x-prompt-type": "progress",
+  "x-template-version": 2,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["missing", "dimensions", "changes", "not_assessable", "refusal", "refs"],
+  "properties": {
+    "missing": {
+      "type": "array", "maxItems": 50, "x-section": "Braki danych",
+      "items": {"type": "string", "minLength": 1, "maxLength": 300}
+    },
+    "dimensions": {
+      "type": ["array", "null"], "maxItems": 20, "x-section": "Postęp w kolejnych wymiarach", "x-content": true,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["name", "description"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 100},
+          "description": {"type": "string", "minLength": 1, "maxLength": 500}
+        }
+      }
+    },
+    "changes": {
+      "type": ["array", "null"], "maxItems": 30, "x-section": "Zmiany w czasie", "x-content": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 500}
+    },
+    "not_assessable": {
+      "type": ["array", "null"], "maxItems": 20, "x-section": "Czego nie można ocenić i dlaczego", "x-content": true,
+      "items": {"type": "string", "minLength": 1, "maxLength": 300}
+    },
+    "refusal": {"type": ["string", "null"], "minLength": 1, "maxLength": 500},
+    "refs": {
+      "type": "array", "maxItems": 100, "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][0-9]{4}$"}
+    }
+  }
+}

@@ -1,22 +1,22 @@
 {
   "workout": {
-    "version": 1,
-    "sha256": "b6da94c4a31659bc684cd182080ae981ad7f0fb44b9edfb2c11d316f5bd81308"
+    "version": 2,
+    "sha256": "9dfde1a3e179c54204a67c19c1993d529e88f5a96dc7f0a8327c9518c80deaf1"
   },
   "review": {
-    "version": 1,
-    "sha256": "2bebd073cf308f7186590f74e3cd017e9e1598fb6a9771f004bdb6c8843b4fca"
+    "version": 2,
+    "sha256": "27156e9114d14405c087bb3b44ba3feeef8596e0f954dd1f38dbb002a620f308"
   },
   "plan": {
-    "version": 1,
-    "sha256": "e59e644390733dd3ded2a4f9621805155a2d6f21f1fa2419827ccad97a388175"
+    "version": 2,
+    "sha256": "be486ea73aa0de2add9cc550e255719f35ece3748abf56013fc233a9889e58c2"
   },
   "progress": {
-    "version": 1,
-    "sha256": "2a5bf94612b48abed01df17142b5bf3f2d1d9eb90447ab15824736db57ad2cfc"
+    "version": 2,
+    "sha256": "e13ae6fb0ac773943b0dd25524cd40e4961c8f2804ef4ede881a3f936d8a9dda"
   },
   "adapt": {
-    "version": 1,
-    "sha256": "d46f4fd64b10b0b086a7aa247a1af0981c7f4a861130fa5932403dc645f1be17"
+    "version": 2,
+    "sha256": "8266a4f5f4aa594a216d70a4d34497da84068834072fb80bd5d6b7d3d78a7fec"
   }
 }
